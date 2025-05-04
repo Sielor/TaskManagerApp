@@ -9,18 +9,45 @@ import joblib
 import re
 import random
 from datetime import datetime, timedelta
+import os
+import logging
+logger = logging.getLogger(__name__)
 
-def generate_task_commands():
-    """Generate a comprehensive dataset of task-related commands with title, text, and date attributes."""
+def generate_card_commands():
+    """Generate a comprehensive dataset of card-related commands with title, text, and date attributes."""
     
-    # Sample task titles
-    task_titles = [
-        "Meeting with team", "Project review", "Client presentation", "Weekly report", 
-        "Budget planning", "Research proposal", "Marketing strategy", "Product launch",
-        "Website redesign", "Content calendar", "Email campaign", "Data analysis",
-        "User testing", "Performance review", "Training session", "Customer feedback",
-        "Code review", "Bug fixing", "Feature development", "Documentation",
-        "Sales forecast", "Inventory check", "Expense report", "Team building"
+    # Sample card titles
+    card_titles = [
+        "Quarterly Report", "Project Milestone", "Customer Feedback", "Design Mockup", 
+        "Feature Request", "Bug Report", "Sales Figures", "Meeting Notes", 
+        "Competitor Analysis", "Marketing Campaign", "Product Roadmap", "Employee Evaluation",
+        "Research Findings", "Budget Proposal", "System Architecture", "User Stories",
+        "Risk Assessment", "Technical Documentation", "Business Requirements", "Test Results",
+        "Strategic Plan", "Market Analysis", "Sprint Review", "Stakeholder Update"
+    ]
+    
+    # Sample card texts
+    card_texts = [
+        "Contains key metrics and performance indicators",
+        "Outlines main achievements and next steps",
+        "Summarizes user experience and suggestions",
+        "Visual representation of the proposed design",
+        "Detailed specification for new functionality",
+        "Description of the issue and steps to reproduce",
+        "Breakdown of revenue streams and targets",
+        "Summary of discussion points and action items",
+        "Overview of market positions and strategies",
+        "Timeline and expected outcomes of promotion",
+        "Future development priorities and timelines",
+        "Assessment of performance and goals",
+        "Key findings from recent investigation",
+        "Financial plan and resource allocation",
+        "Overview of component relationships",
+        "End-user requirements in narrative format",
+        "Identification of potential issues and mitigations",
+        "Detailed explanation of system functionality",
+        "Formal documentation of project needs",
+        "Outcomes from quality assurance process"
     ]
     
     # Sample dates (formats and relative dates)
@@ -29,82 +56,80 @@ def generate_task_commands():
         "on friday", "may 15th", "next month", "this weekend", "in 3 days",
         "june 1st", "end of month", "by tuesday", "before wednesday",
         "after lunch", "morning", "afternoon", "evening", "at 3pm", "at noon",
-        "14/07", "December 1st"
+        "14/07", "December 1st", "next quarter", "by end of year", "May 12nd",
+        "July 14th", "June 4th", "4th of October", "9th of September"
     ]
     
     # CREATE commands
-    create_commands = []
     create_templates = [
-        "create a task titled {title}",
-        "add new task {title}",
-        "create task {title} with text {text}",
-        "create task {title} for {date}",
-        "add task {title} due {date}",
-        "new task {title}",
-        "make a task called {title}",
-        "create {title} task with details {text}",
-        "add {title} to my tasks",
-        "create task {title} scheduled for {date}",
-        "add a new task {title} with description {text}",
-        "create task {title} with notes {text} for {date}",
-        "start tracking {title}",
-        "begin task {title}",
-        "initiate a new task named {title}",
-        "set up task {title} for {date}",
-        "establish task {title} with {text}",
-        "record task {title}",
-        "log a new task {title} due {date}",
-        "make {title} a task with details {text}"
+        "create a card titled {title}",
+        "add new card {title}",
+        "create card {title} with text {text}",
+        "create card {title} for {date}",
+        "add card {title} due {date}",
+        "new card {title}",
+        "make a card called {title}",
+        "create {title} card with details {text}",
+        "add {title} to my cards",
+        "create card {title} scheduled for {date}",
+        "add a new card {title} with description {text}",
+        "create card {title} with notes {text} for {date}",
+        "start card {title}",
+        "create new card named {title}",
+        "generate card {title} for {date}",
+        "set up card {title} with {text}",
+        "establish card {title} due {date}",
+        "create a new card for {title} with text {text}",
+        "log a new card {title} due {date}",
+        "make {title} a card with details {text}"
     ]
     
     # EDIT commands
-    edit_commands = []
     edit_templates = [
-        "edit task {title}",
-        "update task {title}",
-        "change task {title} text to {text}",
-        "modify task {title}",
-        "revise the details of task {title}",
+        "edit card {title}",
+        "update card {title}",
+        "change card {title} text to {text}",
+        "modify card {title}",
+        "revise the details of card {title}",
         "update {title} with new text {text}",
-        "change the date of task {title} to {date}",
+        "change the date of card {title} to {date}",
         "edit due date for {title} to {date}",
-        "reschedule task {title} to {date}",
-        "update task {title} deadline",
-        "edit description of {title} task",
-        "modify title of task {title} to {new_title}",
+        "reschedule card {title} to {date}",
+        "update card {title} deadline",
+        "edit description of {title} card",
+        "modify title of card {title} to {new_title}",
         "change {title} details",
-        "update text for task {title}",
-        "revise task {title} description to {text}",
-        "edit task {title} deadline to {date}",
-        "rename task {title} to {new_title}",
+        "update text for card {title}",
+        "revise card {title} description to {text}",
+        "edit card {title} deadline to {date}",
+        "rename card {title} to {new_title}",
         "adjust the date of {title} to {date}",
-        "update task {title} with {text} and due date {date}",
-        "amend task {title} details"
+        "update card {title} with {text} and due date {date}",
+        "amend card {title} details"
     ]
     
     # DELETE commands
-    delete_commands = []
     delete_templates = [
-        "delete task {title}",
-        "remove task {title}",
-        "erase task {title}",
-        "get rid of task {title}",
-        "trash task {title}",
-        "delete {title} from my tasks",
-        "remove {title} task completely",
-        "permanently delete task {title}",
-        "erase all details of task {title}",
-        "remove task {title} from the system",
+        "delete card {title}",
+        "remove card {title}",
+        "erase card {title}",
+        "get rid of card {title}",
+        "trash card {title}",
+        "delete {title} from my cards",
+        "remove {title} card completely",
+        "permanently delete card {title}",
+        "erase all details of card {title}",
+        "remove card {title} from the system",
         "delete {title} and all associated data",
-        "trash the {title} task",
-        "eliminate task {title}",
-        "purge task {title} from database",
-        "cancel task {title}",
-        "remove {title} from schedule",
-        "delete task {title} due on {date}",
-        "remove the task titled {title}",
-        "erase {title} from my task list",
-        "discard task {title}"
+        "trash the {title} card",
+        "eliminate card {title}",
+        "purge card {title} from database",
+        "cancel card {title}",
+        "remove {title} from board",
+        "delete card {title} due on {date}",
+        "remove the card titled {title}",
+        "erase {title} from my card list",
+        "discard card {title}"
     ]
     
     # Generate actual commands by filling in the templates
@@ -113,9 +138,9 @@ def generate_task_commands():
     
     # Function to fill a template with random values
     def fill_template(template):
-        title = random.choice(task_titles)
-        new_title = random.choice([t for t in task_titles if t != title])
-        text = f"This is information about the {title.lower()}"
+        title = random.choice(card_titles)
+        new_title = random.choice([t for t in card_titles if t != title])
+        text = random.choice(card_texts)
         date = random.choice(date_formats)
         
         # Replace placeholders with actual values
@@ -126,26 +151,16 @@ def generate_task_commands():
         
         return filled
     
-    # Generate CREATE commands
-    for template in create_templates:
-        for _ in range(5):  # Generate 5 variations of each template
-            cmd = fill_template(template)
-            all_commands.append(cmd)
-            categories.append("create")
-    
-    # Generate EDIT commands
-    for template in edit_templates:
-        for _ in range(5):  # Generate 5 variations of each template
-            cmd = fill_template(template)
-            all_commands.append(cmd)
-            categories.append("edit")
-    
-    # Generate DELETE commands
-    for template in delete_templates:
-        for _ in range(5):  # Generate 5 variations of each template
-            cmd = fill_template(template)
-            all_commands.append(cmd)
-            categories.append("delete")
+    # Generate commands for each category
+    for template_list, category in zip(
+        [create_templates, edit_templates, delete_templates],
+        ["create", "edit", "delete"]
+    ):
+        for template in template_list:
+            for _ in range(5):  # Generate 5 variations of each template
+                cmd = fill_template(template)
+                all_commands.append(cmd)
+                categories.append(category)
     
     # Create a DataFrame
     data = pd.DataFrame({
@@ -166,9 +181,11 @@ def preprocess_text(text):
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
-def train_task_classifier(data):
+def train_card_classifier(data):
     """Train a text classifier on the given data."""
     
+    logger.info("Started training model")
+
     # Preprocess commands
     data['processed_command'] = data['command'].apply(preprocess_text)
     
@@ -191,42 +208,35 @@ def train_task_classifier(data):
     
     # Evaluate on test set
     y_pred = pipeline.predict(X_test)
-    print("Model Evaluation:")
-    print(classification_report(y_test, y_pred))
+    logger.info("Model Evaluation:")
+    logger.info(classification_report(y_test, y_pred))
     
     # Show confusion matrix
     cm = confusion_matrix(y_test, y_pred)
-    print("\nConfusion Matrix:")
-    print(cm)
+    logger.info("\nConfusion Matrix:")
+    logger.info(cm)
     
+    logger.info("finished training model")
     return pipeline, X_test, y_test
 
-def save_model(model, filename=r'/server/model/task_command_classifier.joblib'):
+def save_model(model, filename=os.getcwd() + "//server//model//command_classifier.joblib"):
     """Save the trained model to a file."""
     joblib.dump(model, filename)
-    print(f"Model saved as {filename}")
+    logger.info(f"Model saved as {filename}")
 
-def load_model(filename=r'/server/model/task_command_classifier.joblib'):
+def load_model(filename=os.getcwd() + "//server//model//command_classifier.joblib"):
     """Load a trained model from a file."""
     return joblib.load(filename)
 
 def start_training():
+    """Train and save the card command classifier model."""
     # Generate sample data
-    data = generate_task_commands()
-    print(f"Generated {len(data)} sample commands")
-    
-    # Display some example commands from each category
-    print("\nSample CREATE commands:")
-    print(data[data['category'] == 'create']['command'].head(3).to_string())
-    
-    print("\nSample EDIT commands:")
-    print(data[data['category'] == 'edit']['command'].head(3).to_string())
-    
-    print("\nSample DELETE commands:")
-    print(data[data['category'] == 'delete']['command'].head(3).to_string())
-    
+    data = generate_card_commands()
+
     # Train the classifier
-    model, X_test, y_test = train_task_classifier(data)
+    model, X_test, y_test = train_card_classifier(data)
     
     # Save the model
     save_model(model)
+    
+    return model
