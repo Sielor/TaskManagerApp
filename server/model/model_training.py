@@ -184,7 +184,7 @@ def preprocess_text(text):
 def train_card_classifier(data):
     """Train a text classifier on the given data."""
     
-    logger.info("Started training model")
+    logger.info(f"[{datetime.now()}] Started training model")
 
     # Preprocess commands
     data['processed_command'] = data['command'].apply(preprocess_text)
@@ -208,21 +208,21 @@ def train_card_classifier(data):
     
     # Evaluate on test set
     y_pred = pipeline.predict(X_test)
-    logger.info("Model Evaluation:")
+    logger.info(f"[{datetime.now()}] Model Evaluation:")
     logger.info(classification_report(y_test, y_pred))
     
     # Show confusion matrix
     cm = confusion_matrix(y_test, y_pred)
-    logger.info("\nConfusion Matrix:")
+    logger.info(f"\n[{datetime.now()}] Confusion Matrix:")
     logger.info(cm)
     
-    logger.info("finished training model")
+    logger.info(f"[{datetime.now()}] finished training model")
     return pipeline, X_test, y_test
 
 def save_model(model, filename=os.getcwd() + "//server//model//command_classifier.joblib"):
     """Save the trained model to a file."""
     joblib.dump(model, filename)
-    logger.info(f"Model saved as {filename}")
+    logger.info(f"[{datetime.now()}] Model saved as {filename}")
 
 def load_model(filename=os.getcwd() + "//server//model//command_classifier.joblib"):
     """Load a trained model from a file."""

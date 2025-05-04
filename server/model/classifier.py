@@ -1,6 +1,7 @@
 from model import model_training
 import re
 from card import Card
+from datetime import datetime
 import logging
 logger = logging.getLogger(__name__)
 
@@ -11,7 +12,7 @@ class Classifier:
             self.model = model_training.start_training()
         else:
             self.model = model_training.load_model()
-        logger.info("Classifier Initialized")
+        logger.info(f"[{datetime.now()}] Classifier Initialized")
 
     
     def preprocess_text(text):
