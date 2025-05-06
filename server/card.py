@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
+from data.client import Client
 
 
 @dataclass 
@@ -9,6 +10,7 @@ class Card:
     title: str
     text: str
     card_id: Optional[int] = None
+    people: Optional[Client]
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     
