@@ -1,6 +1,6 @@
+from typing import Optional
 from model import model_training
 import re
-from card import Card
 from datetime import datetime
 import logging
 logger = logging.getLogger(__name__)
@@ -172,7 +172,7 @@ class Classifier:
         
         return details
 
-    def process_command(self, command):
+    def process_command(self, command) -> Optional[dict]:
         """
         Process a user command, classify its type, and extract card details.
         
