@@ -2,6 +2,8 @@ from datetime import datetime
 import sqlite3
 import os
 from typing import Optional
+import logging
+logger = logging.getLogger(__name__)
 
 class DatabaseHandler:
 
@@ -24,6 +26,7 @@ class DatabaseHandler:
             self.cursor.execute("CREATE TABLE cards (title TEXT, text TEXT, board_id TEXT, due_at TEXT, created_at TEXT, updated_at TEXT, user TEXT)")
             self.cursor.execute("CREATE TABLE boards (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, owner TEXT, FOREIGN KEY(owner) REFERENCES clients(user))")
             self.cursor.execute("CREATE TABLE privilages (user TEXT, privilage TEXT, board_id INTEGER, FOREIGN KEY(board_id) REFERENCES boards(id))")
+        logger.info(f"[{datetime.now()}] Initialized DatabaseHandler")
 
     def get_board_id(self, username:str, title:str):
         """Gets the board ID from the table boards"""
@@ -44,6 +47,7 @@ class DatabaseHandler:
     def validate_username_password(self, username:str, password:str) -> bool:
         """Function used to validate the password given
         Thus, never sending the password through the internet where its more vunerable"""
+        logger.info(f"[{datetime.now()}] Validating Password...")
         row = self.cursor.execute(f"SELECT password FROM clients where username={username}").fetchall()
         if password == row[0]['password']:
             return True
