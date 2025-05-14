@@ -293,8 +293,8 @@ class TaskManagementApp:
         self.style.configure("Card.TFrame", background=self.bg_color, bordercolor="#dddddd")
         
         # Board title
-        title = ttk.Label(card, text=board["name"], font=("Roboto Condensed", 14, "bold"), background=self.bg_color, wraplength=200)
-        title.pack(anchor="w", pady=(0, 10))
+        title = ttk.Label(card, text=board["name"], font=("Roboto Condensed", 16, "bold"), background=self.bg_color, wraplength=200)
+        title.pack(anchor="w", padx=(0, 30), pady=(0, 30))
         self.style.configure("TLabel", background=self.bg_color)
         
         # Task count
@@ -430,6 +430,41 @@ class TaskManagementApp:
         tasks_container = ttk.Frame(self.main_container)
         tasks_container.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
         
+        # ===== AI Chat Widget =====
+        chat_frame = ttk.Frame(self.main_container)
+        chat_frame.place(relx=1.0, rely=1.0, anchor="se", x=-20, y=-20)  # bottom-right padding
+
+        # Chat box container
+        chat_container = ttk.Frame(chat_frame, width=300, height=300, relief="solid", borderwidth=1)
+        chat_container.pack_propagate(False)
+        chat_container.grid(row=0, column=0)
+
+        # Chat display (scrollable)
+        chat_display_canvas = tk.Canvas(chat_container, bg="white", height=250)
+        chat_scrollbar = ttk.Scrollbar(chat_container, orient="vertical", command=chat_display_canvas.yview)
+        chat_scrollable_frame = ttk.Frame(chat_display_canvas)
+
+        chat_scrollable_frame.bind(
+            "<Configure>",
+            lambda e: chat_display_canvas.configure(scrollregion=chat_display_canvas.bbox("all"))
+        )
+
+        chat_display_canvas.create_window((0, 0), window=chat_scrollable_frame, anchor="nw")
+        chat_display_canvas.configure(yscrollcommand=chat_scrollbar.set)
+
+        chat_display_canvas.pack(side="left", fill="both", expand=True)
+        chat_scrollbar.pack(side="right", fill="y")
+
+        # Message input
+        entry_frame = ttk.Frame(chat_frame)
+        entry_frame.grid(row=1, column=0, sticky="ew", pady=(5, 0))
+
+        chat_entry = ttk.Entry(entry_frame, width=40)
+        chat_entry.pack(side="left", fill="x", expand=True)
+
+        send_btn = ttk.Button(entry_frame, text="Send", command=lambda: self.send_chat_message(chat_entry, chat_scrollable_frame))
+        send_btn.pack(side="right")
+
         # Create scrollable tasks list
         canvas = tk.Canvas(tasks_container, bg=self.bg_color, highlightthickness=0)
         scrollbar = ttk.Scrollbar(tasks_container, orient="vertical", command=canvas.yview)
@@ -451,6 +486,24 @@ class TaskManagementApp:
         
         # Display tasks
         self.display_tasks()
+
+    def send_chat_message(self, entry_widget, display_frame):
+        message = entry_widget.get().strip()
+        if not message:
+            return
+
+        # Display user message
+        user_msg = ttk.Label(display_frame, text=f"You: {message}", background="white", wraplength=280, anchor="w", justify="left")
+        user_msg.pack(anchor="w", padx=5, pady=2)
+
+        # Placeholder for AI response
+        ai_msg = ttk.Label(display_frame, text="AI: (thinking...)", background="white", wraplength=280, anchor="w", justify="left", foreground="gray")
+        ai_msg.pack(anchor="w", padx=5, pady=2)
+
+        # You can replace this with an actual call to your backend
+        self.root.after(1000, lambda: ai_msg.config(text=f"AI: This is a simulated response to '{message}'."))
+
+        entry_widget.delete(0, tk.END)
 
     def display_tasks(self):
         # Clear existing tasks
@@ -672,7 +725,7 @@ class TaskManagementApp:
         
         # Task title
         ttk.Label(content_frame, text="Title:").grid(row=0, column=0, sticky="w", pady=(0, 10))
-        title_entry = ttk.Entry(content_frame, width=40)
+        title_entry = ttk.Entry(content_frame, width=40, background=self.bg_color)
         title_entry.grid(row=0, column=1, sticky="ew", pady=(0, 10))
         
         if task:
