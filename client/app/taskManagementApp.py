@@ -459,7 +459,7 @@ class TaskManagementApp:
         entry_frame = ttk.Frame(chat_frame)
         entry_frame.grid(row=1, column=0, sticky="ew", pady=(5, 0))
 
-        chat_entry = ttk.Entry(entry_frame, width=40)
+        chat_entry = ttk.Entry(entry_frame, width=40, background=self.bg_color)
         chat_entry.pack(side="left", fill="x", expand=True)
 
         send_btn = ttk.Button(entry_frame, text="Send", command=lambda: self.send_chat_message(chat_entry, chat_scrollable_frame))
@@ -493,11 +493,11 @@ class TaskManagementApp:
             return
 
         # Display user message
-        user_msg = ttk.Label(display_frame, text=f"You: {message}", background="white", wraplength=280, anchor="w", justify="left")
+        user_msg = ttk.Label(display_frame, text=f"You: {message}", background=self.bg_color, wraplength=280, anchor="w", justify="left")
         user_msg.pack(anchor="w", padx=5, pady=2)
 
         # Placeholder for AI response
-        ai_msg = ttk.Label(display_frame, text="AI: (thinking...)", background="white", wraplength=280, anchor="w", justify="left", foreground="gray")
+        ai_msg = ttk.Label(display_frame, text="AI: (thinking...)", background=self.bg_color, wraplength=280, anchor="w", justify="left", foreground="gray")
         ai_msg.pack(anchor="w", padx=5, pady=2)
 
         # You can replace this with an actual call to your backend
@@ -566,24 +566,24 @@ class TaskManagementApp:
         # Card frame
         card = ttk.Frame(self.tasks_frame, borderwidth=1, relief="solid", padding=10)
         card.configure(style="TaskCard.TFrame")
-        self.style.configure("TaskCard.TFrame", background="white", bordercolor="#dddddd")
+        self.style.configure("TaskCard.TFrame", background=self.bg_color, bordercolor="#dddddd")
         
         # Task header
         header_frame = ttk.Frame(card)
         header_frame.pack(fill=tk.X)
-        self.style.configure("TaskHeader.TFrame", background="white")
+        self.style.configure("TaskHeader.TFrame", background=self.bg_color)
         header_frame.configure(style="TaskHeader.TFrame")
         
         # Task title
         title = ttk.Label(header_frame, text=task["title"], font=("Roboto Condensed", 12, "bold"), wraplength=800)
         title.pack(side=tk.LEFT)
-        self.style.configure("TaskTitle.TLabel", background="white")
+        self.style.configure("TaskTitle.TLabel", background=self.bg_color)
         title.configure(style="TaskTitle.TLabel")
         
         # Task actions
         actions_frame = ttk.Frame(header_frame)
         actions_frame.pack(side=tk.RIGHT)
-        self.style.configure("TaskActions.TFrame", background="white")
+        self.style.configure("TaskActions.TFrame", background=self.bg_color)
         actions_frame.configure(style="TaskActions.TFrame")
         
         edit_btn = ttk.Button(actions_frame, text="Edit", width=8,
@@ -597,7 +597,7 @@ class TaskManagementApp:
         # Task info
         info_frame = ttk.Frame(card)
         info_frame.pack(fill=tk.X, pady=(10, 5))
-        self.style.configure("TaskInfo.TFrame", background="white")
+        self.style.configure("TaskInfo.TFrame", background=self.bg_color)
         info_frame.configure(style="TaskInfo.TFrame")
         
         # Due date
@@ -617,7 +617,7 @@ class TaskManagementApp:
             due_date_label = ttk.Label(info_frame, text="No due date")
             
         due_date_label.pack(side=tk.LEFT, padx=(0, 15))
-        self.style.configure("TaskDueDate.TLabel", background="white")
+        self.style.configure("TaskDueDate.TLabel", background=self.bg_color)
         due_date_label.configure(style="TaskDueDate.TLabel")
         
         # Assigned person
@@ -627,20 +627,20 @@ class TaskManagementApp:
             assigned_label = ttk.Label(info_frame, text="Unassigned")
             
         assigned_label.pack(side=tk.LEFT)
-        self.style.configure("TaskAssigned.TLabel", background="white")
+        self.style.configure("TaskAssigned.TLabel", background=self.bg_color)
         assigned_label.configure(style="TaskAssigned.TLabel")
         
         # Task description if it exists
         if task.get("description"):
             description_frame = ttk.Frame(card)
             description_frame.pack(fill=tk.X, pady=(5, 0))
-            self.style.configure("TaskDesc.TFrame", background="white")
+            self.style.configure("TaskDesc.TFrame", background=self.bg_color)
             description_frame.configure(style="TaskDesc.TFrame")
             
             description = ttk.Label(description_frame, text=task["description"], 
                                  wraplength=800, justify=tk.LEFT)
             description.pack(anchor="w")
-            self.style.configure("TaskDesc.TLabel", background="white")
+            self.style.configure("TaskDesc.TLabel", background=self.bg_color)
             description.configure(style="TaskDesc.TLabel")
         
         return card
