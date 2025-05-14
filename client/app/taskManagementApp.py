@@ -244,7 +244,7 @@ class TaskManagementApp:
         
         new_board_btn = ttk.Button(header_frame, text="+ New Board", command=self.create_new_board)
         new_board_btn.pack(side=tk.RIGHT)
-        
+
         # Boards grid
         boards_frame = ttk.Frame(content_frame)
         boards_frame.pack(fill=tk.BOTH, expand=True)
@@ -306,6 +306,10 @@ class TaskManagementApp:
         open_btn = ttk.Button(card, text="Open Board", 
                            command=lambda b=board: self.open_board(b))
         open_btn.pack(fill=tk.X)
+
+        # Delete button
+        delete_btn = ttk.Button(card, text="Delete Board", command=lambda b=board: self.delete_board(b))
+        delete_btn.pack(fill=tk.X, pady=(5, 0))
         
         # Make entire card clickable
         for widget in [card, title, task_count]:
@@ -322,6 +326,13 @@ class TaskManagementApp:
         else:
             widget.configure(style="Card.TFrame")
             self.style.configure("Card.TFrame", background=self.bg_color, bordercolor="#dddddd")
+
+    def delete_board(self, board):
+        if messagebox.askyesno("Confirm Delete", f"Delete board '{board['name']}' and all its tasks and categories?"):
+            self.tasks = [t for t in self.tasks if t["board_id"] != board["id"]]
+            self.categories = [c for c in self.categories if c["board_id"] != board["id"]]
+            self.boards = [b for b in self.boards if b["id"] != board["id"]]
+            self.show_boards_page()
 
     def create_new_board(self):
         board_name = simpledialog.askstring("New Board", "Enter board name:")
@@ -375,13 +386,18 @@ class TaskManagementApp:
         actions_frame.pack(side=tk.RIGHT)
         
         add_task_btn = ttk.Button(actions_frame, text="+ Add Task", 
-                              command=self.show_add_task_dialog)
+                                    command=self.show_add_task_dialog)
         add_task_btn.pack(side=tk.LEFT, padx=5)
         
+        #Manage Categories
         manage_categories_btn = ttk.Button(actions_frame, text="Manage Categories", 
-                                      command=self.show_categories_dialog)
-        manage_categories_btn.pack(side=tk.LEFT, padx=5)
-        
+                                    command=self.show_categories_dialog)
+        manage_categories_btn.pack(side=tk.LEFT, padx=5) 
+
+        new_category_btn = ttk.Button(actions_frame, text="+ New Category", 
+                                    command=self.show_add_category_dialog)
+        new_category_btn.pack(side=tk.LEFT, padx=5)
+
         # Filter/sort options
         filter_frame = ttk.Frame(self.main_container)
         filter_frame.pack(fill=tk.X, padx=20, pady=(10, 0))
@@ -865,6 +881,22 @@ class TaskManagementApp:
         # Make dialog modal
         dialog.grab_set()
         dialog.focus_set()
+
+    def show_add_category_dialog(self):
+        name = simpledialog.askstring("New Category", "Enter category name:")
+        if name:
+            if any(c["name"].lower() == name.lower() and c["board_id"] == self.current_board["id"] for c in self.categories):
+                messagebox.showerror("Error", "Category already exists.")
+                return
+
+            new_category = {
+                "id": max([c["id"] for c in self.categories], default=0) + 1,
+                "name": name,
+                "board_id": self.current_board["id"],
+                "created_at": datetime.datetime.now().isoformat()
+            }
+            self.categories.append(new_category)
+            self.display_tasks()  # Refresh task view
 
     def display_categories_list(self, parent, dialog):
         # Clear existing categories
