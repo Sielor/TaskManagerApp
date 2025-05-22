@@ -172,6 +172,7 @@ class TaskManagementApp:
                 if data[0] == "IZI" and data[1] == "201":
                     rows = json.loads(data[2])
                     self.boards = rows['board']
+                    self.tasks = rows['task']
                 else:
                     messagebox.showerror("Error", "Couldn't Retrieve Data")
                 self.show_boards_page()
