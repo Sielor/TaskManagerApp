@@ -167,20 +167,10 @@ class TaskManagementApp:
             messagebox.showerror("Error", "Please enter both username and password")
             return
         
-        #TODO: add calling show_connection_error_page
-        # Here you would connect to your authentication server
-        # For demo purposes we'll use a dummy success
         try:
-            # Actual implementation would call your API
-            # response = requests.post(f"{self.server_url}/login", 
-            #                       json={"username": username, "password": password})
-            # if response.status_code == 200:
-            #     user_data = response.json()
-            #     self.current_user = user_data
-            #     self.fetch_user_boards()
-            #     self.show_boards_page()
-            # else:
-            #     messagebox.showerror("Error", "Invalid username or password")
+            self.server.connect()
+            self.server.send_data("IZI\n100\nusername\npassword")
+            self.server.receive_data()
             
             # Dummy success for demonstration
             self.current_user = {"id": 1, "username": username, "email": f"{username}@example.com"}
@@ -188,8 +178,8 @@ class TaskManagementApp:
             self.show_boards_page()
             
         except Exception as e:
-            messagebox.showerror("Error", f"Login failed: {str(e)}")
-
+            self.show_network_connection_error_page()
+        # messagebox.showerror("Error", f"Login failed: {str(e)}")
     def handle_register(self):
         username = self.reg_username_entry.get()
         email = self.reg_email_entry.get()

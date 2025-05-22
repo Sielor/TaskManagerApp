@@ -8,7 +8,9 @@ from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric import dh, padding
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
-
+from datetime import datetime
+import logging
+logger = logging.getLogger(__name__)
 
 class Client_server:
 
@@ -16,24 +18,30 @@ class Client_server:
         self.client=socket.socket()
         self.ip = ip
         self.port = port
+        logging.info(f"{datetime.now()} Server Initialized")
 
     def connect(self):
+        logging.info(f"{datetime.now()} Server Attempting Connection")
         try:
             self.client.connect((self.ip, self.port))
             self.simetric_key=self.get_simetric_key() 
             self.cipher_suite = Fernet(self.simetric_key)
+            logging.info(f"{datetime.now()} Server Connected!")
             return None
         except Exception as e:
-            #log repr(e)
-            return 1
+            logging.info(f"{datetime.now()} Server Failed Connection with Error:\n{repr(e)}")
+            return None
 
     def send_data(self,data):
         try:
             encoded_message = self.cipher_suite.encrypt(data.encode())
             self.client.send(encoded_message)
-        except:
-            #log repr(e)
-            return 1
+            response = self.client.recv(1024)
+            response = self.cipher_suite.decrypt(response)
+            return response
+        except Exception as e:
+            logging.info(f"{datetime.now()} Server Failed Sending Message with Error:\n{repr(e)}")
+            return None
 
     #generate public key, sends it to the server, and gets symetric fernet key
     def get_simetric_key(self):
