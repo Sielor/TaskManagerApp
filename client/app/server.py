@@ -36,8 +36,8 @@ class Client_server:
         try:
             encoded_message = self.cipher_suite.encrypt(data.encode())
             self.client.send(encoded_message)
-            response = self.client.recv(1024)
-            response = self.cipher_suite.decrypt(response)
+            response = self.client.recv(1024).decode()
+            response = self.cipher_suite.decrypt(response).decode()
             return response
         except Exception as e:
             logging.error(f"{datetime.now()} Server Failed Sending Message with Error:\n{repr(e)}")
