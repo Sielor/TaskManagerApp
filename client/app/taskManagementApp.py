@@ -168,8 +168,12 @@ class TaskManagementApp:
             data = self.server.send_data("IZI\n100\nusername\npassword")
             if data[0] == "IZI" and data[1] == "101":
                 self.current_user = {"id": data[2], "username": data[3]}
-                data = self.server.send_data("IZI\n200\nusername")
-                self.load_dummy_data()
+                data = self.server.send_data(f"IZI\n200\n{username}")
+                if data[0] == "IZI" and data[1] == "201":
+                    rows = json.loads(data[2])
+                    self.boards = rows['board']
+                else:
+                    messagebox.showerror("Error", "Couldn't Retrieve Data")
                 self.show_boards_page()
             elif data[0] == "IZI" and data[1] == "102":
                 messagebox.showerror("Error", "One of the fields is incorrect")
