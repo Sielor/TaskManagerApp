@@ -10,6 +10,8 @@ import io
 import base64
 from functools import partial
 from app.server import Client_server
+import logging
+logger = logging.getLogger(__name__)
 
 class TaskManagementApp:
     def __init__(self, root:tk.Tk, server:Client_server):
@@ -126,20 +128,15 @@ class TaskManagementApp:
         self.reg_username_entry = ttk.Entry(register_frame, width=30, font=("Roboto Condensed", 12), background=self.bg_color)
         self.reg_username_entry.grid(row=1, column=1, pady=(0, 10), padx=10)
         
-        # Email
-        ttk.Label(register_frame, text="Email:", font=("Roboto Condensed", 12), background=self.bg_color).grid(row=2, column=0, sticky="w", pady=(0, 10))
-        self.reg_email_entry = ttk.Entry(register_frame, width=30, font=("Roboto Condensed", 12), background=self.bg_color)
-        self.reg_email_entry.grid(row=2, column=1, pady=(0, 10), padx=10)
-        
         # Password
-        ttk.Label(register_frame, text="Password:", font=("Roboto Condensed", 12), background=self.bg_color).grid(row=3, column=0, sticky="w", pady=(0, 10))
+        ttk.Label(register_frame, text="Password:", font=("Roboto Condensed", 12), background=self.bg_color).grid(row=2, column=0, sticky="w", pady=(0, 10))
         self.reg_password_entry = ttk.Entry(register_frame, width=30, font=("Roboto Condensed", 12), show="•", background=self.bg_color)
-        self.reg_password_entry.grid(row=3, column=1, pady=(0, 10), padx=10)
+        self.reg_password_entry.grid(row=2, column=1, pady=(0, 10), padx=10)
         
         # Confirm Password
-        ttk.Label(register_frame, text="Confirm Password:", font=("Roboto Condensed", 12)).grid(row=4, column=0, sticky="w", pady=(0, 20))
+        ttk.Label(register_frame, text="Confirm Password:", font=("Roboto Condensed", 12)).grid(row=3, column=0, sticky="w", pady=(0, 20))
         self.reg_confirm_entry = ttk.Entry(register_frame, width=30, font=("Roboto Condensed", 12), show="•")
-        self.reg_confirm_entry.grid(row=4, column=1, pady=(0, 20), padx=10)
+        self.reg_confirm_entry.grid(row=3, column=1, pady=(0, 20), padx=10)
         
         # Register button
         register_btn = ttk.Button(register_frame, text="Sign Up", command=self.handle_register)
@@ -168,24 +165,24 @@ class TaskManagementApp:
         
         try:
             self.server.connect()
-            self.server.send_data("IZI\n100\nusername\npassword")
-            self.server.receive_data()
-            
-            # Dummy success for demonstration
-            self.current_user = {"id": 1, "username": username, "email": f"{username}@example.com"}
-            self.load_dummy_data()
-            self.show_boards_page()
-            
+            data = self.server.send_data("IZI\n100\nusername\npassword")
+            if data[0] == "IZI" and data[1] == "101":
+                self.current_user = {"id": data[2], "username": data[3]}
+                data = self.server.send_data("IZI\n200\nusername")
+                self.load_dummy_data()
+                self.show_boards_page()
+            elif data[0] == "IZI" and data[1] == "102":
+                messagebox.showerror("Error", "One of the fields is incorrect")
         except Exception as e:
             self.show_network_connection_error_page()
-        # messagebox.showerror("Error", f"Login failed: {str(e)}")
+            messagebox.showerror("Error", "Please Try Again")
+    
     def handle_register(self):
         username = self.reg_username_entry.get()
-        email = self.reg_email_entry.get()
         password = self.reg_password_entry.get()
         confirm = self.reg_confirm_entry.get()
         
-        if not username or not email or not password or not confirm:
+        if not username or not password or not confirm:
             messagebox.showerror("Error", "Please fill in all fields")
             return
             
@@ -193,23 +190,17 @@ class TaskManagementApp:
             messagebox.showerror("Error", "Passwords do not match")
             return
         
-        #TODO: add calling show_connection_error_page
-        # Here you would connect to your registration server
         try:
-            # Actual implementation would call your API
-            # response = requests.post(f"{self.server_url}/register", 
-            #                       json={"username": username, 
-            #                             "email": email,
-            #                             "password": password})
-            # if response.status_code == 201:
-            #     messagebox.showinfo("Success", "Registration successful! Please log in.")
-            #     self.show_login_page()
-            # else:
-            #     messagebox.showerror("Error", "Registration failed")
-            
-            # Dummy success for demonstration
-            messagebox.showinfo("Success", "Registration successful! Please log in.")
-            self.show_login_page()
+            data = self.server.send_data(f"IZI\n150\n{username}")
+            if data[0] == "IZI" and data[1] == "151":
+                data = self.server.send_data(f"IZI\n153\n{password}")
+                if data[0] == "IZI" and data[1] == "160":
+                    messagebox.showinfo("Success", "Registration successful! Please log in.")
+                    self.show_login_page()
+                else:
+                    messagebox.showerror("Error", "Something went wrong... Try again")
+            elif data[0] == "IZI" and data[1] == "152":
+                messagebox.showerror("Error", "Username Already Exists!")
             
         except Exception as e:
             messagebox.showerror("Error", f"Registration failed: {str(e)}")

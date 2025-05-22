@@ -29,7 +29,7 @@ class Client_server:
             logging.info(f"{datetime.now()} Server Connected!")
             return None
         except Exception as e:
-            logging.info(f"{datetime.now()} Server Failed Connection with Error:\n{repr(e)}")
+            logging.error(f"{datetime.now()} Server Failed Connection with Error:\n{repr(e)}")
             return None
 
     def send_data(self,data):
@@ -40,7 +40,7 @@ class Client_server:
             response = self.cipher_suite.decrypt(response)
             return response
         except Exception as e:
-            logging.info(f"{datetime.now()} Server Failed Sending Message with Error:\n{repr(e)}")
+            logging.error(f"{datetime.now()} Server Failed Sending Message with Error:\n{repr(e)}")
             return None
 
     #generate public key, sends it to the server, and gets symetric fernet key
