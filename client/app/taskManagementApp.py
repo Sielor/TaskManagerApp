@@ -1,3 +1,4 @@
+import re
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import datetime
@@ -10,6 +11,7 @@ import io
 import base64
 from functools import partial
 from app.server import Client_server
+from tools.ThreadWithReturnValue import ThreadWithReturnValue
 import logging
 logger = logging.getLogger(__name__)
 
@@ -152,7 +154,10 @@ class TaskManagementApp:
         login_link.bind("<Button-1>", lambda e: self.show_login_page())
 
     def handle_retry(self):
-        if self.server.connect() is None:
+        t = ThreadWithReturnValue(target=self.server.connect)
+        t.start()
+        attempt = t.join()
+        if attempt is None:
             self.show_login_page()
 
     def handle_login(self):
@@ -163,25 +168,43 @@ class TaskManagementApp:
             messagebox.showerror("Error", "Please enter both username and password")
             return
         
-        try:
-            self.server.connect()
-            data = self.server.send_data("IZI\n100\nusername\npassword")
-            if data[0] == "IZI" and data[1] == "101":
-                self.current_user = {"id": data[2], "username": data[3]}
-                data = self.server.send_data(f"IZI\n200\n{username}")
-                if data[0] == "IZI" and data[1] == "201":
-                    rows = json.loads(data[2])
-                    self.boards = rows['board']
-                    self.tasks = rows['task']
-                else:
-                    messagebox.showerror("Error", "Couldn't Retrieve Data")
-                self.show_boards_page()
-            elif data[0] == "IZI" and data[1] == "102":
-                messagebox.showerror("Error", "One of the fields is incorrect")
-        except Exception as e:
+        t = ThreadWithReturnValue(target=self.handle_login_network, args=(username, password,))
+        logger.info("Attempting login")
+        t.start()
+        result = t.join()
+        if result == 1:
+            self.show_boards_page()
+        elif result == 2:
+            messagebox.showerror("Error", "One of the fields is incorrect")
+        elif result == 3:
+            messagebox.showerror("Error", "Couldn't Retrieve Data")
+        elif result == 4:
             self.show_network_connection_error_page()
             messagebox.showerror("Error", "Please Try Again")
-    
+
+    def handle_login_network(self, username, password):
+        try:
+            data = self.server.send_data(f"IZI\n100\n{username}\n{password}")
+            if data[0] == "IZI" and data[1] == "101":
+                logger.info("login succesful!")
+                self.current_user = username
+                data = self.server.send_data(f"IZI\n200")
+                if data[0] == "IZI" and data[1] == "201":
+                    if data[2] != 'None':
+                        self.boards = json.loads(data[2])
+                        logger.info("loaded boards")
+                        logger.info(self.boards[0])
+                        if "['[]']" not in data[3]:
+                            self.tasks = json.loads(data[3])
+                            logger.info("loaded tasks")
+                    return 1
+                else:
+                    return 3
+            elif data[0] == "IZI" and data[1] == "103":
+                return 2
+        except Exception as e:
+            return 4
+
     def handle_register(self):
         username = self.reg_username_entry.get()
         password = self.reg_password_entry.get()
@@ -195,20 +218,36 @@ class TaskManagementApp:
             messagebox.showerror("Error", "Passwords do not match")
             return
         
+        t = ThreadWithReturnValue(target=self.handle_register_network, args=(username, password,))
+        t.start()
+        result = t.join()
+        match result:
+            case 1:
+                messagebox.showinfo("Success", "Registration successful! Please log in.")
+                self.show_login_page()
+            case 2:
+                messagebox.showerror("Error", "Username Already Exists!")
+            case 3:
+                messagebox.showerror("Error", "Something went wrong... Try again")
+            case 4:
+                messagebox.showerror("Error", "Connection Disconnected!")
+                self.show_network_connection_error_page()
+
+
+    def handle_register_network(self, username, password):
         try:
             data = self.server.send_data(f"IZI\n150\n{username}")
             if data[0] == "IZI" and data[1] == "151":
-                data = self.server.send_data(f"IZI\n153\n{password}")
-                if data[0] == "IZI" and data[1] == "160":
-                    messagebox.showinfo("Success", "Registration successful! Please log in.")
-                    self.show_login_page()
+                data = self.server.send_data(f"IZI\n160\n{password}")
+                if data[0] == "IZI" and data[1] == "161":
+                    return 1
                 else:
-                    messagebox.showerror("Error", "Something went wrong... Try again")
-            elif data[0] == "IZI" and data[1] == "152":
-                messagebox.showerror("Error", "Username Already Exists!")
-            
+                    return 3
+            elif data[0] == "IZI" and data[1] == "153":
+                return 2
         except Exception as e:
-            messagebox.showerror("Error", f"Registration failed: {str(e)}")
+            return 4
+
 
     # ===== Board Views =====
     def show_boards_page(self):
@@ -278,7 +317,7 @@ class TaskManagementApp:
         self.style.configure("Card.TFrame", background=self.bg_color, bordercolor="#dddddd")
         
         # Board title
-        title = ttk.Label(card, text=board["name"], font=("Roboto Condensed", 16, "bold"), background=self.bg_color, wraplength=200)
+        title = ttk.Label(card, text=board["title"], font=("Roboto Condensed", 16, "bold"), background=self.bg_color, wraplength=200)
         title.pack(anchor="w", padx=(0, 30), pady=(0, 30))
         self.style.configure("TLabel", background=self.bg_color)
         
@@ -313,33 +352,35 @@ class TaskManagementApp:
             self.style.configure("Card.TFrame", background=self.bg_color, bordercolor="#dddddd")
 
     def delete_board(self, board):
-        if messagebox.askyesno("Confirm Delete", f"Delete board '{board['name']}' and all its tasks and categories?"):
+        if messagebox.askyesno("Confirm Delete", f"Delete board '{board['title']}' and all its tasks and categories?"):
             self.tasks = [t for t in self.tasks if t["board_id"] != board["id"]]
             self.categories = [c for c in self.categories if c["board_id"] != board["id"]]
             self.boards = [b for b in self.boards if b["id"] != board["id"]]
+            t = ThreadWithReturnValue(target=self.delete_board_network, args=(board,))
+            t.start()
+            t.join()
             self.show_boards_page()
 
+    def delete_board_network(self, board):
+        self.server.send_data(f"IZI\n212\n{board['id']}")
+
     def create_new_board(self):
-        board_name = simpledialog.askstring("New Board", "Enter board name:")
+        board_name = simpledialog.askstring("New Board", "Enter board title:")
         if board_name:
-            # In a real app, you would call your API
-            # response = requests.post(f"{self.server_url}/boards", 
-            #                      json={"name": board_name, "user_id": self.current_user["id"]})
-            # if response.status_code == 201:
-            #     new_board = response.json()
-            #     self.boards.append(new_board)
-            #     self.show_boards_page()
-            
-            # Dummy implementation
-            new_id = max([b["id"] for b in self.boards], default=0) + 1
+            id = self.create_new_board_network(board_name=board_name)
+
             new_board = {
-                "id": new_id,
-                "name": board_name,
-                "user_id": self.current_user["id"],
-                "created_at": datetime.datetime.now().isoformat()
+                "id": id,
+                "title": board_name,
+                "user": self.current_user,
             }
             self.boards.append(new_board)
             self.show_boards_page()
+
+    def create_new_board_network(self, board_name) -> int:
+        logger.info("Sending request for new board")
+        data = self.server.send_data(f"IZI\n210\n{board_name}")
+        return data[2]
 
     def open_board(self, board):
         self.current_board = board
@@ -362,7 +403,7 @@ class TaskManagementApp:
         back_btn.pack(side=tk.LEFT, pady=10)
         
         # Board title
-        board_title = ttk.Label(board_header, text=self.current_board["name"], 
+        board_title = ttk.Label(board_header, text=self.current_board["title"], 
                              font=("Roboto Condensed", 18, "bold"), background=self.bg_color)
         board_title.pack(side=tk.LEFT, padx=15)
         
@@ -392,7 +433,7 @@ class TaskManagementApp:
         # Category filter
         self.category_filter_var = tk.StringVar(value="All Categories")
         category_filter = ttk.Combobox(filter_frame, textvariable=self.category_filter_var, 
-                                   values=["All Categories"] + [c["name"] for c in self.categories], background=self.bg_color)
+                                   values=["All Categories"] + [c["title"] for c in self.categories], background=self.bg_color)
         category_filter.pack(side=tk.LEFT, padx=(0, 20))
         category_filter.bind("<<ComboboxSelected>>", lambda e: self.apply_filters())
         
@@ -513,20 +554,20 @@ class TaskManagementApp:
         
         # Initialize categories
         for category in self.categories:
-            task_by_category[category["name"]] = []
+            task_by_category[category["title"]] = []
             
         # Group tasks
         for task in filtered_tasks:
-            category_name = "No Category"
+            category_title = "No Category"
             if task.get("category_id"):
                 for category in self.categories:
                     if category["id"] == task["category_id"]:
-                        category_name = category["name"]
+                        category_title = category["title"]
                         break
-            task_by_category[category_name].append(task)
+            task_by_category[category_title].append(task)
             
         # Display tasks by category
-        for category_name, tasks in task_by_category.items():
+        for category_title, tasks in task_by_category.items():
             if not tasks:
                 continue
                 
@@ -534,7 +575,7 @@ class TaskManagementApp:
             category_frame = ttk.Frame(self.tasks_frame)
             category_frame.pack(fill=tk.X, pady=(15, 5), anchor="w")
             
-            category_header = ttk.Label(category_frame, text=category_name, 
+            category_header = ttk.Label(category_frame, text=category_title, 
                                     font=("Roboto Condensed", 14, "bold"))
             category_header.pack(side=tk.LEFT)
             
@@ -587,7 +628,7 @@ class TaskManagementApp:
         
         # Due date
         due_date_text = "No due date"
-        if task.get("due_date"):
+        if task.get("due_date") != 'None':
             due_date = datetime.datetime.fromisoformat(task["due_date"])
             due_date_text = due_date.strftime("%b %d, %Y")
             
@@ -635,11 +676,11 @@ class TaskManagementApp:
         
         # Apply category filter
         if self.category_filter_var.get() != "All Categories":
-            category_name = self.category_filter_var.get()
+            category_title = self.category_filter_var.get()
             category_id = None
             
             for category in self.categories:
-                if category["name"] == category_name:
+                if category["title"] == category_title:
                     category_id = category["id"]
                     break
                     
@@ -670,18 +711,18 @@ class TaskManagementApp:
         if sort_by == "Due Date":
             # Sort by due date (tasks with no due date go at the end)
             filtered_tasks.sort(key=lambda t: datetime.datetime.fromisoformat(t["due_date"]) 
-                              if t.get("due_date") else datetime.datetime.max)
+                              if t.get("due_date") != 'None' else datetime.datetime.max)
         elif sort_by == "Title":
             filtered_tasks.sort(key=lambda t: t["title"].lower())
         elif sort_by == "Category":
-            def get_category_name(task):
+            def get_category_title(task):
                 if not task.get("category_id"):
                     return "zzz"  # To place "No Category" at the end
                 for category in self.categories:
                     if category["id"] == task["category_id"]:
-                        return category["name"].lower()
+                        return category["title"].lower()
                 return "zzz"
-            filtered_tasks.sort(key=get_category_name)
+            filtered_tasks.sort(key=get_category_title)
             
         return filtered_tasks
 
@@ -713,8 +754,10 @@ class TaskManagementApp:
         title_entry = ttk.Entry(content_frame, width=40, background=self.bg_color)
         title_entry.grid(row=0, column=1, sticky="ew", pady=(0, 10))
         
+        update = False
         if task:
             title_entry.insert(0, task["title"])
+            update = True
         
         # Due date
         ttk.Label(content_frame, text="Due Date:").grid(row=1, column=0, sticky="w", pady=(0, 10))
@@ -731,7 +774,7 @@ class TaskManagementApp:
                                         command=lambda: self.toggle_due_date(due_date_entry, no_due_date_var))
         no_due_date_check.pack(side=tk.LEFT, padx=(10, 0))
         
-        if task and task.get("due_date"):
+        if task and task.get("due_date") != 'None':
             due_date_entry.set_date(datetime.datetime.fromisoformat(task["due_date"]).date())
         else:
             no_due_date_var.set(True)
@@ -739,7 +782,7 @@ class TaskManagementApp:
         
         # Category
         ttk.Label(content_frame, text="Category:").grid(row=2, column=0, sticky="w", pady=(0, 10))
-        category_values = ["No Category"] + [c["name"] for c in self.categories]
+        category_values = ["No Category"] + [c["title"] for c in self.categories]
         category_var = tk.StringVar(value="No Category")
         category_combo = ttk.Combobox(content_frame, textvariable=category_var, values=category_values)
         category_combo.grid(row=2, column=1, sticky="ew", pady=(0, 10))
@@ -747,7 +790,7 @@ class TaskManagementApp:
         if task and task.get("category_id"):
             for category in self.categories:
                 if category["id"] == task["category_id"]:
-                    category_var.set(category["name"])
+                    category_var.set(category["title"])
                     break
         
         # Assigned to
@@ -781,7 +824,8 @@ class TaskManagementApp:
                                due_date_entry.get_date() if not no_due_date_var.get() else None,
                                category_var.get(),
                                assigned_to_entry.get(),
-                               description_text.get("1.0", "end-1c")
+                               description_text.get("1.0", "end-1c"),
+                               update
                            ))
         save_btn.pack(side=tk.RIGHT)
         
@@ -798,17 +842,16 @@ class TaskManagementApp:
         else:
             date_entry.configure(state="normal")
 
-    def save_task(self, dialog, task_id, title, due_date, category_name, assigned_to, description):
+    def save_task(self, dialog, task_id, title, due_date, category_title, assigned_to, description, update):
         if not title:
             messagebox.showerror("Error", "Title is required")
             return
-            
-        # Get category ID
-        category_id = None
-        if category_name != "No Category":
+        
+        task_category = ""
+        if category_title != "No Category":
             for category in self.categories:
-                if category["name"] == category_name:
-                    category_id = category["id"]
+                if category["title"] == category_title:
+                    task_category = category["title"]
                     break
         
         # Format due date
@@ -824,13 +867,13 @@ class TaskManagementApp:
             "title": title,
             "board_id": self.current_board["id"],
             "due_date": due_date_str,
-            "category_id": category_id,
             "assigned_to": assigned_to,
-            "description": description
+            "description": description,
+            "category" : task_category
         }
         
         # Update or create task
-        if task_id:
+        if update:
             # Update existing task
             for i, task in enumerate(self.tasks):
                 if task["id"] == task_id:
@@ -839,15 +882,26 @@ class TaskManagementApp:
                     task_data["created_at"] = task["created_at"]
                     self.tasks[i] = task_data
                     break
+            
         else:
             # Create new task
             task_data["id"] = max([t["id"] for t in self.tasks], default=0) + 1
             task_data["created_at"] = datetime.datetime.now().isoformat()
             self.tasks.append(task_data)
         
+        t = ThreadWithReturnValue(target=self.save_task_network, args=(task_data, update,))
+        t.start()
+        t.join()
+
         # Close dialog and refresh display
         dialog.destroy()
         self.display_tasks()
+    
+    def save_task_network(self, task_data, update):
+        if update:
+            self.server.send_data(f"IZI\n222\n{task_data['title']}\n{task_data['board_id']}\n{json.dumps(task_data)}")
+        else:
+            self.server.send_data(f"IZI\n220\n{json.dumps(task_data)}")
 
     def edit_task(self, task):
         self.show_task_dialog(task)
@@ -921,20 +975,27 @@ class TaskManagementApp:
         dialog.focus_set()
 
     def show_add_category_dialog(self):
-        name = simpledialog.askstring("New Category", "Enter category name:")
-        if name:
-            if any(c["name"].lower() == name.lower() and c["board_id"] == self.current_board["id"] for c in self.categories):
-                messagebox.showerror("Error", "Category already exists.")
-                return
-
+        title = simpledialog.askstring("New Category", "Enter category title:")
+        if title:
+            for c in self.categories:
+                if c["title"].lower() == title.lower():
+                    messagebox.showerror("Error", "Category already exists.")
+                    return
+            
             new_category = {
-                "id": max([c["id"] for c in self.categories], default=0) + 1,
-                "name": name,
+                "title": title,
                 "board_id": self.current_board["id"],
-                "created_at": datetime.datetime.now().isoformat()
             }
             self.categories.append(new_category)
+            t = ThreadWithReturnValue(target=self.add_category_network, args=(new_category,))
+            t.start()
+            t.join()
             self.display_tasks()  # Refresh task view
+
+    def add_category_network(self, category):
+        data_to_send = "IZI\n230\n" + json.dumps(category)
+        self.server.send_data(data=data_to_send)
+
 
     def display_categories_list(self, parent, dialog):
         # Clear existing categories
@@ -950,7 +1011,7 @@ class TaskManagementApp:
             category_frame = ttk.Frame(parent)
             category_frame.pack(fill=tk.X, pady=5)
             
-            ttk.Label(category_frame, text=category["name"]).pack(side=tk.LEFT, fill=tk.X, expand=True)
+            ttk.Label(category_frame, text=category["title"]).pack(side=tk.LEFT, fill=tk.X, expand=True)
             
             edit_btn = ttk.Button(category_frame, text="Edit", width=6,
                                command=lambda c=category: self.edit_category(c, dialog, parent))
@@ -960,63 +1021,67 @@ class TaskManagementApp:
                                  command=lambda c=category: self.delete_category(c, dialog, parent))
             delete_btn.pack(side=tk.LEFT)
 
-    def add_category(self, name, dialog, parent):
-        if not name:
-            messagebox.showerror("Error", "Category name is required")
+    def add_category(self, title, dialog, parent):
+        if not title:
+            messagebox.showerror("Error", "Category title is required")
             return
             
         # Check if category already exists
         for category in self.categories:
-            if category["name"].lower() == name.lower():
+            if category["title"].lower() == title.lower():
                 messagebox.showerror("Error", "Category already exists")
                 return
         
         # Create new category
         new_category = {
-            "id": max([c["id"] for c in self.categories], default=0) + 1,
-            "name": name,
+            "title": title,
             "board_id": self.current_board["id"],
-            "created_at": datetime.datetime.now().isoformat()
         }
+
+        t = ThreadWithReturnValue(target=self.add_category_network, args=(new_category,))
+        t.start()
+        t.join()
         
         self.categories.append(new_category)
         self.display_categories_list(parent, dialog)
 
     def edit_category(self, category, dialog, parent):
-        new_name = simpledialog.askstring("Edit Category", "Enter new category name:", initialvalue=category["name"])
-        if new_name:
-            # Check if category name already exists
+        new_title = simpledialog.askstring("Edit Category", "Enter new category title:", initialvalue=category["title"])
+        if new_title:
+            # Check if category title already exists
             for c in self.categories:
-                if c["id"] != category["id"] and c["name"].lower() == new_name.lower():
+                if c["title"].lower() == new_title.lower():
                     messagebox.showerror("Error", "Category already exists")
                     return
-                    
-            # Update category
-            for i, c in enumerate(self.categories):
-                if c["id"] == category["id"]:
-                    self.categories[i]["name"] = new_name
-                    break
-                    
+            
+            t = ThreadWithReturnValue(target=self.edit_category_network, args=(category, new_title))
             self.display_categories_list(parent, dialog)
+
+    def edit_category_network(self, category, new_title):
+        self.server.send_data(f"IZI\n232\n{new_title}\n" + json.dumps(category))
 
     def delete_category(self, category, dialog, parent):
         # Check if category is in use
-        category_tasks = [t for t in self.tasks if t.get("category_id") == category["id"]]
+        category_tasks = [t for t in self.tasks if t["category"] != category["title"]]
         
         if category_tasks:
             if not messagebox.askyesno("Confirm Delete", 
-                                     f"Category '{category['name']}' is used by {len(category_tasks)} tasks. " +
+                                     f"Category '{category['title']}' is used by {len(category_tasks)} tasks. " +
                                      "Deleting it will remove the category from these tasks. Continue?"):
                 return
                 
             # Remove category from tasks
             for task in self.tasks:
-                if task.get("category_id") == category["id"]:
-                    task["category_id"] = None
+                if task["category"] == category["title"]:
+                    task["category"] = None
         
         # Remove category
-        self.categories = [c for c in self.categories if c["id"] != category["id"]]
+        self.categories = [c for c in self.categories if c["title"] != category["title"]]
+        t = ThreadWithReturnValue(target=self.delete_category_network(category,))
         self.display_categories_list(parent, dialog)
+
+    def delete_category_network(self, category):
+        self.server.send_data("IZI\n234\n" + json.dumps(category))
 
     # ===== Helper Methods =====
     def create_app_header(self):
@@ -1032,7 +1097,7 @@ class TaskManagementApp:
         user_frame = ttk.Frame(header_frame)
         user_frame.pack(side=tk.RIGHT)
         
-        user_label = ttk.Label(user_frame, text=f"Logged in as {self.current_user['username']}")
+        user_label = ttk.Label(user_frame, text=f"Logged in as {self.current_user}")
         user_label.pack(side=tk.LEFT, padx=(0, 10))
         
         logout_btn = ttk.Button(user_frame, text="Logout", command=self.logout)
@@ -1053,118 +1118,3 @@ class TaskManagementApp:
         self.tasks = []
         self.categories = []
         self.show_login_page()
-
-    def load_dummy_data(self):
-        # Sample boards
-        self.boards = [
-            {
-                "id": 1,
-                "name": "Project Alpha",
-                "user_id": self.current_user["id"],
-                "created_at": "2023-01-15T10:30:00"
-            },
-            {
-                "id": 2,
-                "name": "Personal Tasks",
-                "user_id": self.current_user["id"],
-                "created_at": "2023-01-20T14:45:00"
-            },
-            {
-                "id": 3,
-                "name": "Weekly Sprint",
-                "user_id": self.current_user["id"],
-                "created_at": "2023-02-01T09:15:00"
-            }
-        ]
-        
-        # Sample categories
-        self.categories = [
-            {
-                "id": 1,
-                "name": "To Do",
-                "board_id": 1,
-                "created_at": "2023-01-15T10:35:00"
-            },
-            {
-                "id": 2,
-                "name": "In Progress",
-                "board_id": 1,
-                "created_at": "2023-01-15T10:36:00"
-            },
-            {
-                "id": 3,
-                "name": "Done",
-                "board_id": 1,
-                "created_at": "2023-01-15T10:37:00"
-            },
-            {
-                "id": 4,
-                "name": "Urgent",
-                "board_id": 2,
-                "created_at": "2023-01-20T14:50:00"
-            },
-            {
-                "id": 5,
-                "name": "Important",
-                "board_id": 2,
-                "created_at": "2023-01-20T14:51:00"
-            }
-        ]
-        
-        # Sample tasks
-        today = datetime.datetime.now()
-        tomorrow = today + datetime.timedelta(days=1)
-        next_week = today + datetime.timedelta(days=7)
-        
-        self.tasks = [
-            {
-                "id": 1,
-                "title": "Design database schema",
-                "description": "Create ER diagram and define tables for the new project",
-                "board_id": 1,
-                "category_id": 2,
-                "assigned_to": "John Doe",
-                "due_date": tomorrow.isoformat(),
-                "created_at": "2023-01-16T11:00:00"
-            },
-            {
-                "id": 2,
-                "title": "Implement authentication",
-                "description": "Set up user authentication flow with JWT tokens",
-                "board_id": 1,
-                "category_id": 1,
-                "assigned_to": "Jane Smith",
-                "due_date": next_week.isoformat(),
-                "created_at": "2023-01-17T09:30:00"
-            },
-            {
-                "id": 3,
-                "title": "Set up CI/CD pipeline",
-                "description": "Configure GitHub Actions for continuous integration",
-                "board_id": 1,
-                "category_id": 3,
-                "assigned_to": "John Doe",
-                "due_date": None,
-                "created_at": "2023-01-18T14:15:00"
-            },
-            {
-                "id": 4,
-                "title": "Buy groceries",
-                "description": "Milk, eggs, bread, and vegetables",
-                "board_id": 2,
-                "category_id": 4,
-                "assigned_to": None,
-                "due_date": today.isoformat(),
-                "created_at": "2023-01-21T10:00:00"
-            },
-            {
-                "id": 5,
-                "title": "Pay electricity bill",
-                "description": "Due on the 15th of this month",
-                "board_id": 2,
-                "category_id": 5,
-                "assigned_to": None,
-                "due_date": (today + datetime.timedelta(days=3)).isoformat(),
-                "created_at": "2023-01-22T11:30:00"
-            }
-        ]

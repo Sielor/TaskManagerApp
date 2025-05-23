@@ -1,6 +1,7 @@
 import socket
 import threading
 import time
+from typing import Optional
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -30,14 +31,21 @@ class Client_server:
             return None
         except Exception as e:
             logging.error(f"{datetime.now()} Server Failed Connection with Error:\n{repr(e)}")
-            return None
+            return 1
 
-    def send_data(self,data):
+    def send_data(self,data) -> list | None:
+        logger.info("sending data:")
+        logger.info(data)
         try:
             encoded_message = self.cipher_suite.encrypt(data.encode())
             self.client.send(encoded_message)
+            logger.info("Data Sent!")
             response = self.client.recv(1024).decode()
+            logger.info("Received Response!")
             response = self.cipher_suite.decrypt(response).decode()
+            response = response.split('\n')
+            logger.info("Response is:")
+            logger.info(response)
             return response
         except Exception as e:
             logging.error(f"{datetime.now()} Server Failed Sending Message with Error:\n{repr(e)}")
