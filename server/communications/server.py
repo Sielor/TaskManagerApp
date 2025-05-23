@@ -1,3 +1,4 @@
+import json
 import socket
 import threading
 from cryptography.fernet import Fernet
@@ -9,12 +10,13 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
 from model.classifier import Classifier
 from database.databaseHandler import DatabaseHandler
+import logging
+logger = logging.getLogger(__name__)
 
 class Server:
     def __init__(self,port):
         self.server=socket.socket()
         self.classifier = Classifier()
-        self.databaseHandler = DatabaseHandler()
         self.server.bind(('0.0.0.0',port))
         self.server.listen(10)
         self.WaitingForConnections()
@@ -22,7 +24,8 @@ class Server:
     def WaitingForConnections(self):
         while True:
             client,addr=self.server.accept()
-            threading.Thread(target=self.ManageConnection,args=client).start()
+            logger.info("New Client Connected: " + str(client))
+            threading.Thread(target=self.ManageConnection,args=(client,)).start()
 
 
     def ManageConnection(self,client):
@@ -33,15 +36,108 @@ class Server:
             cipher_suite = Fernet(key)
             self.server_logic(client=client, cipher_suite=cipher_suite)
            
-        except Exception as e: print(e)
+        except Exception as e:
+            logger.error(repr(e))
            
 
-
     def server_logic(self,client,cipher_suite): #here you can write the server logic and protocol
+        databaseHandler = DatabaseHandler(False)
+        username = ""
         while True:
+            logger.info("Waiting for data")
             data = client.recv(1024).decode()
+            logger.info("Received data")
             data = cipher_suite.decrypt(data).decode()
-            #TODO: Implement the server logic with threads
+            logger.info("Data is:")
+            data = data.split('\n')
+            logger.info(data)
+            if data[0] == "IZI":
+                logger.info("Valid Data")
+                match data[1]:
+                    case '100':
+                        # Attempt to login
+                        logger.info(f"Validating user: {data[2]}")
+                        if databaseHandler.validate_username_password(data[2], data[3]) == True:
+                            #Attempt Succesful
+                            data_to_send = "IZI\n101"
+                            username = data[2]
+                        else:
+                            #Attempt Unsuccesful
+                            logger.info("Validation not succesful")
+                            data_to_send = "IZI\n103"
+                        self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '150':
+                        # Check if username available for registration
+                        if databaseHandler.check_username_exists(data[2]):
+                            #Username not available
+                            data_to_send = "IZI\n153"
+                        else:
+                            #Username available
+                            username = data[2]
+                            data_to_send = "IZI\n151"
+                        self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '160':
+                        # Creating new account
+                        databaseHandler.add_client(username=username, password=data[2])
+                        data_to_send = "IZI\n161"
+                        self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '200':
+                        # Request boards
+                        logger.info("logging boards....")
+                        boards = databaseHandler.get_user_boards(username=username, to_json=True)
+                        logger.info("logging cards....")
+                        cards = databaseHandler.get_user_cards(username=username)
+                        logger.info("sending")
+                        data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards)
+                        self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '210':
+                        #Request to create new board
+                        id = databaseHandler.create_board(username=username, title=data[2])
+                        data_to_send = f"IZI\n211\n{str(id)}"
+                        self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '212':
+                        #Request to delete board
+                        databaseHandler.delete_board(username=username, id=data[2])
+                        data_to_send = f"IZI\n213"
+                        self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '220':
+                        #Request to create new card
+                        card = json.loads(data[2])
+                        databaseHandler.create_card(title=card['title'], text=card['description'], board_id=card['board_id'], due_date=card['due_date'], username=card['assigned_to'], category=card['category'])
+                        self.send_data(data="IZI\n221", client=client, cipher_suite=cipher_suite)
+                    case '222':
+                        #Request to update existing card
+                        card = json.loads(data[4])
+                        databaseHandler.update_card(board_id=data[3], title=data[2], changeTitle=card['title'], changeText=card['description'], changeUser=card['assigned_to'], changeDueAt=card['due_date'], changeCategory=card['category'])
+                        self.send_data(data="IZI\n223", client=client, cipher_suite=cipher_suite)
+                    case '230':
+                        #Request to create category
+                        category = json.loads(data[2])
+                        databaseHandler.create_category(title=category['title'], board_id=category['board_id'])
+                        self.send_data(data="IZI\n231", client=client, cipher_suite=cipher_suite)
+                    case '232':
+                        #Request to edit category
+                        category = json.loads(data[3])
+                        databaseHandler.update_category(changeTitle=data[2], title=category['title'], board_id=category['board_id'])
+                        self.send_data(data="IZI\n233", client=client, cipher_suite=cipher_suite)
+                    case '234':
+                        #Request to delete category
+                        category = json.loads(data[2])
+                        databaseHandler.delete_category(title=category['title'], board_id=category['board_id'])
+                        self.send_data(data="IZI\n235", client=client, cipher_suite=cipher_suite)
+                    case _:
+                        logger.info("No matching request")
+
+
+                        
+            
+            else:
+                client.send("Not Recognized")
+
+
+    def send_data(self, data, client, cipher_suite):
+            encoded_data = cipher_suite.encrypt(data.encode())
+            client.send(encoded_data)
 
         
     def generate_key(self):

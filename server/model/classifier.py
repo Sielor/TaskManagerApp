@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 class Classifier:
 
-    def __init__(self, train:bool):
+    def __init__(self, train:bool = False):
         if (train):
             self.model = model_training.start_training()
         else:
