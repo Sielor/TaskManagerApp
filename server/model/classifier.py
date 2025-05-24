@@ -1,7 +1,7 @@
 from typing import Optional
 from model import model_training
 import re
-from datetime import datetime
+import datetime
 import logging
 logger = logging.getLogger(__name__)
 
@@ -12,10 +12,10 @@ class Classifier:
             self.model = model_training.start_training()
         else:
             self.model = model_training.load_model()
-        logger.info(f"[{datetime.now()}] Classifier Initialized")
+        logger.info(f"[{datetime.datetime.now()}] Classifier Initialized")
 
     
-    def preprocess_text(text):
+    def preprocess_text(self, text:str):
         """Simple text preprocessing function."""
         # Convert to lowercase
         text = text.lower()
@@ -25,7 +25,7 @@ class Classifier:
         text = re.sub(r'\s+', ' ', text).strip()
         return text
 
-    def extract_card_details(command):
+    def extract_card_details(self, command):
         """
         Extract title, text, and date from a card command using enhanced regex patterns.
         """
@@ -172,31 +172,32 @@ class Classifier:
         
         return details
 
-    def process_command(self, command) -> Optional[dict]:
+    def process_command(self, command:str) -> Optional[dict]:
         """
         Process a user command, classify its type, and extract card details.
         
         Args:
-            command (str): The user input command
-            model: Trained classifier model
-            
+            command (str): The user input command            
         Returns:
             dict: Contains command category and extracted card details
         """
         # Preprocess the command
-        processed_command = self.preprocess_text(command)
+        processed_command = self.preprocess_text(text=command)
         
         # Classify the command
         category = self.model.predict([processed_command])[0]
         
         # Extract details
-        details = self.extract_card_details(command)
+        details = self.extract_card_details(command=command)
+
+        today = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        details['date'] = None
         
         # Return the classification and details
         return {
             'category': category,
             'title': details['title'],
-            'text': details['text'],
-            'date': details['date'],
+            'description': details['text'],
+            'due_date': details['date'],
             'new_title': details['new_title']
         }

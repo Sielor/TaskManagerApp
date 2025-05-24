@@ -16,7 +16,6 @@ logger = logging.getLogger(__name__)
 class Server:
     def __init__(self,port):
         self.server=socket.socket()
-        self.classifier = Classifier()
         self.server.bind(('0.0.0.0',port))
         self.server.listen(10)
         self.WaitingForConnections()
@@ -42,6 +41,7 @@ class Server:
 
     def server_logic(self,client,cipher_suite): #here you can write the server logic and protocol
         databaseHandler = DatabaseHandler(False)
+        classifier = Classifier()
         username = ""
         while True:
             logger.info("Waiting for data")
@@ -87,8 +87,11 @@ class Server:
                         boards = databaseHandler.get_user_boards(username=username, to_json=True)
                         logger.info("logging cards....")
                         cards = databaseHandler.get_user_cards(username=username)
+                        categories = databaseHandler.get_board_categories(username=username)
+                        logger.info("logging categories")
                         logger.info("sending")
-                        data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards)
+                        data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + str(categories)
+                        logger.info(data_to_send)
                         self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
                     case '210':
                         #Request to create new board
@@ -110,6 +113,11 @@ class Server:
                         card = json.loads(data[4])
                         databaseHandler.update_card(board_id=data[3], title=data[2], changeTitle=card['title'], changeText=card['description'], changeUser=card['assigned_to'], changeDueAt=card['due_date'], changeCategory=card['category'])
                         self.send_data(data="IZI\n223", client=client, cipher_suite=cipher_suite)
+                    case '224':
+                        #Request to delete card
+                        card = json.loads(data[2])
+                        databaseHandler.delete_card(board_id=card['board_id'], card_title=card['title'])
+                        self.send_data(data="IZI\n225", client=client, cipher_suite=cipher_suite)
                     case '230':
                         #Request to create category
                         category = json.loads(data[2])
@@ -125,6 +133,35 @@ class Server:
                         category = json.loads(data[2])
                         databaseHandler.delete_category(title=category['title'], board_id=category['board_id'])
                         self.send_data(data="IZI\n235", client=client, cipher_suite=cipher_suite)
+                    case '240':
+                        #Request for ai response
+                        c = classifier.process_command(data[3])
+                        if c.get('category') is None:
+                            self.send_data("IZI\n243", client=client, cipher_suite=cipher_suite)                
+                        elif c.get('category') == "create":
+                            c.pop('category')
+                            c.pop('new_title')
+                            c["board_id"] = data[2]
+                            c["category"] = ""
+                            c["assigned_to"] = ""
+                            databaseHandler.create_card(title=c.get('title'), text=c.get('description'), board_id=data[2], username=username)
+                            self.send_data("IZI\n241\n" + "create" + "\n" + json.dumps(c), client=client, cipher_suite=cipher_suite)
+                        elif c.get('category') == "edit":
+                            c.pop('category')
+                            try:
+                                databaseHandler.update_card(board_id=data[2], title=c.get('title'), changeTitle=c.get('new_title'), changeText=c.get('description'))
+                            except Exception as e:
+                                logger.error(repr(e))
+                            self.send_data("IZI\n241\n" + "edit" + "\n" + json.dumps(c), client=client, cipher_suite=cipher_suite)
+                        elif c.get('category') == "delete":
+                            try:
+                                databaseHandler.delete_card(board_id=data[2], card_title=c.get('title'))
+                            except:
+                                logger.error(repr(e))
+                            self.send_data("IZI\n241\n" + "delete" + "\n" + c.get('title'), client=client, cipher_suite=cipher_suite)
+
+                        
+                        
                     case _:
                         logger.info("No matching request")
 
