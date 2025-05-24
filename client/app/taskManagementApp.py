@@ -197,6 +197,9 @@ class TaskManagementApp:
                         if "['[]']" not in data[3]:
                             self.tasks = json.loads(data[3])
                             logger.info("loaded tasks")
+                        if "['[]']" not in data[4]:
+                            self.categories = json.loads(data[4])
+                            logger.info("loaded catgories")
                     return 1
                 else:
                     return 3
@@ -446,9 +449,9 @@ class TaskManagementApp:
         
         # Sort
         ttk.Label(filter_frame, text="Sort by:").pack(side=tk.LEFT, padx=(20, 10))
-        self.sort_var = tk.StringVar(value="Due Date")
+        self.sort_var = tk.StringVar(value="Title")
         sort_combobox = ttk.Combobox(filter_frame, textvariable=self.sort_var, 
-                                 values=["Due Date", "Title", "Category"], background=self.bg_color)
+                                 values=["Title", "Category"], background=self.bg_color)
         sort_combobox.pack(side=tk.LEFT)
         sort_combobox.bind("<<ComboboxSelected>>", lambda e: self.apply_filters())
         
@@ -526,10 +529,46 @@ class TaskManagementApp:
         ai_msg = ttk.Label(display_frame, text="AI: (thinking...)", background=self.bg_color, wraplength=280, anchor="w", justify="left", foreground="gray")
         ai_msg.pack(anchor="w", padx=5, pady=2)
 
-        # You can replace this with an actual call to your backend
-        self.root.after(1000, lambda: ai_msg.config(text=f"AI: This is a simulated response to '{message}'."))
+        t = ThreadWithReturnValue(target=self.get_ai_response, args=(message,))
+        t.start()
+        response = t.join()
+        if response == 1:
+            self.show_network_connection_error_page()
+            return
+        
+        self.root.after(500, lambda: ai_msg.config(text=response))
 
         entry_widget.delete(0, tk.END)
+
+    def get_ai_response(self, request:str):
+        response = self.server.send_data("IZI\n240\n" + str(self.current_board['id']) + "\n" + str(request))
+        if response:
+            if response[0] == "IZI":
+                if response[1] == '243':
+                    return "I didn't quite catch that, try using different words like: create, edit and delete"
+                elif response[1] == '241':
+                    match response[2]:
+                        case 'create':
+                            card = json.loads(response[3])
+                            self.tasks.append(card)
+                            return "I created a card with the following information: title = " + str(card["title"]) + ", description = " + str(card["description"])
+                        case 'edit':
+                            card = json.loads(response[3])
+                            for t in self.tasks:
+                                if t["title"] == card["title"]:
+                                    t["title"] = card["new_title"] if card["new_title"] else t["title"]
+                                    t["description"] = card["description"] if card["description"] else t["description"]
+                                    t["due_at"] = card["due_at"] if card["due_at"] else t["due_at"]
+                                    return "I edited the card by the name " + card["title"] + " to your liking!"
+                        case 'delete':
+                            for t in self.tasks:
+                                if t["title"] == response[3]:
+                                    self.tasks.remove(t)
+                                    return "I removed the card you requested!"
+            else:
+                return 1
+        else:
+            return 1
 
     def display_tasks(self):
         # Clear existing tasks
@@ -559,9 +598,9 @@ class TaskManagementApp:
         # Group tasks
         for task in filtered_tasks:
             category_title = "No Category"
-            if task.get("category_id"):
+            if task.get("category"):
                 for category in self.categories:
-                    if category["id"] == task["category_id"]:
+                    if category["title"] == task["category"]:
                         category_title = category["title"]
                         break
             task_by_category[category_title].append(task)
@@ -628,7 +667,7 @@ class TaskManagementApp:
         
         # Due date
         due_date_text = "No due date"
-        if task.get("due_date") != 'None':
+        if task.get("due_date") != 'None' and task.get("due_date") != 'NULL' and task["due_date"]:
             due_date = datetime.datetime.fromisoformat(task["due_date"])
             due_date_text = due_date.strftime("%b %d, %Y")
             
@@ -677,15 +716,8 @@ class TaskManagementApp:
         # Apply category filter
         if self.category_filter_var.get() != "All Categories":
             category_title = self.category_filter_var.get()
-            category_id = None
-            
-            for category in self.categories:
-                if category["title"] == category_title:
-                    category_id = category["id"]
-                    break
-                    
-            if category_id is not None:
-                filtered_tasks = [t for t in filtered_tasks if t.get("category_id") == category_id]
+
+            filtered_tasks = [t for t in filtered_tasks if t.get("title") == category_title]
         
         # Apply date filter
         date_filter = self.date_filter_var.get()
@@ -708,18 +740,18 @@ class TaskManagementApp:
         
         # Sort tasks
         sort_by = self.sort_var.get()
-        if sort_by == "Due Date":
-            # Sort by due date (tasks with no due date go at the end)
-            filtered_tasks.sort(key=lambda t: datetime.datetime.fromisoformat(t["due_date"]) 
-                              if t.get("due_date") != 'None' else datetime.datetime.max)
-        elif sort_by == "Title":
+        # if sort_by == "Due Date":
+        #     # Sort by due date (tasks with no due date go at the end)
+        #     filtered_tasks.sort(key=lambda t: datetime.datetime.fromisoformat(t["due_date"])
+        #                       if t.get("due_date") != 'None' else datetime.datetime.max)
+        if sort_by == "Title":
             filtered_tasks.sort(key=lambda t: t["title"].lower())
         elif sort_by == "Category":
             def get_category_title(task):
-                if not task.get("category_id"):
+                if not task.get("category"):
                     return "zzz"  # To place "No Category" at the end
                 for category in self.categories:
-                    if category["id"] == task["category_id"]:
+                    if category["title"] == task["category"]:
                         return category["title"].lower()
                 return "zzz"
             filtered_tasks.sort(key=get_category_title)
@@ -774,7 +806,7 @@ class TaskManagementApp:
                                         command=lambda: self.toggle_due_date(due_date_entry, no_due_date_var))
         no_due_date_check.pack(side=tk.LEFT, padx=(10, 0))
         
-        if task and task.get("due_date") != 'None':
+        if task and task.get("due_date") != 'None' and task["due_date"]:
             due_date_entry.set_date(datetime.datetime.fromisoformat(task["due_date"]).date())
         else:
             no_due_date_var.set(True)
@@ -787,9 +819,9 @@ class TaskManagementApp:
         category_combo = ttk.Combobox(content_frame, textvariable=category_var, values=category_values)
         category_combo.grid(row=2, column=1, sticky="ew", pady=(0, 10))
         
-        if task and task.get("category_id"):
+        if task and task.get("category") != 'None' and task["category"]:
             for category in self.categories:
-                if category["id"] == task["category_id"]:
+                if category["title"] == task["category"] != 'None':
                     category_var.set(category["title"])
                     break
         
@@ -819,8 +851,8 @@ class TaskManagementApp:
         save_btn = ttk.Button(button_frame, text="Save", 
                            command=lambda: self.save_task(
                                dialog,
-                               task["id"] if task else None,
                                title_entry.get(),
+                               task["title"] if task else None,
                                due_date_entry.get_date() if not no_due_date_var.get() else None,
                                category_var.get(),
                                assigned_to_entry.get(),
@@ -842,7 +874,7 @@ class TaskManagementApp:
         else:
             date_entry.configure(state="normal")
 
-    def save_task(self, dialog, task_id, title, due_date, category_title, assigned_to, description, update):
+    def save_task(self, dialog, title, previous_title, due_date, category_title, assigned_to, description, update):
         if not title:
             messagebox.showerror("Error", "Title is required")
             return
@@ -876,20 +908,17 @@ class TaskManagementApp:
         if update:
             # Update existing task
             for i, task in enumerate(self.tasks):
-                if task["id"] == task_id:
-                    # Keep the id and created_at from the original task
-                    task_data["id"] = task_id
+                if task["title"] == previous_title:
                     task_data["created_at"] = task["created_at"]
                     self.tasks[i] = task_data
                     break
             
         else:
             # Create new task
-            task_data["id"] = max([t["id"] for t in self.tasks], default=0) + 1
             task_data["created_at"] = datetime.datetime.now().isoformat()
             self.tasks.append(task_data)
         
-        t = ThreadWithReturnValue(target=self.save_task_network, args=(task_data, update,))
+        t = ThreadWithReturnValue(target=self.save_task_network, args=(task_data, previous_title, update,))
         t.start()
         t.join()
 
@@ -897,9 +926,9 @@ class TaskManagementApp:
         dialog.destroy()
         self.display_tasks()
     
-    def save_task_network(self, task_data, update):
+    def save_task_network(self, task_data, previous_title, update):
         if update:
-            self.server.send_data(f"IZI\n222\n{task_data['title']}\n{task_data['board_id']}\n{json.dumps(task_data)}")
+            self.server.send_data(f"IZI\n222\n{previous_title}\n{task_data['board_id']}\n{json.dumps(task_data)}")
         else:
             self.server.send_data(f"IZI\n220\n{json.dumps(task_data)}")
 
@@ -909,8 +938,14 @@ class TaskManagementApp:
     def delete_task(self, task):
         if messagebox.askyesno("Confirm Delete", f"Are you sure you want to delete '{task['title']}'?"):
             # Remove task from list
-            self.tasks = [t for t in self.tasks if t["id"] != task["id"]]
+            self.tasks = [t for t in self.tasks if t["title"] != task["title"]]
+            t = ThreadWithReturnValue(target=self.delete_task_network, args=(task,))
+            t.start()
+            t.join()
             self.display_tasks()
+
+    def delete_task_network(self, task):
+        self.server.send_data("IZI\n224\n" + json.dumps(task))
 
     def show_categories_dialog(self):
         # Create dialog
@@ -1078,6 +1113,8 @@ class TaskManagementApp:
         # Remove category
         self.categories = [c for c in self.categories if c["title"] != category["title"]]
         t = ThreadWithReturnValue(target=self.delete_category_network(category,))
+        t.start()
+        t.join()
         self.display_categories_list(parent, dialog)
 
     def delete_category_network(self, category):
