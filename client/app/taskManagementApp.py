@@ -8,7 +8,6 @@ import json
 from tkcalendar import DateEntry
 import os
 from PIL import Image, ImageTk
-from functools import partial
 from app.server import Client_server
 from tools.ThreadWithReturnValue import ThreadWithReturnValue
 import logging
