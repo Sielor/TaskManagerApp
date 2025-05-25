@@ -178,13 +178,17 @@ class DatabaseHandler:
 
         return id
 
-    def add_client_to_board(self, title:str, owner:str, username:str, privilage:str):
+    def add_client_to_board(self, board_id:int, username:str):
         """Adds client to board, which can be done only by the owner"""
-        board_id = self.get_board_id(username=owner, title=title)
-        if board_id is None:
-            return
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"INSERT INTO privilages VALUES ('{username}', '{privilage}', '{str(board_id)}')")
+        self.cursor.execute(f"INSERT INTO privilages VALUES ('{username}', editor, '{str(board_id)}')")
+        self.cursor.close()
+        self.db.commit()
+
+    def remove_client_from_board(self, board_id:int, username:str):
+        """Adds client to board, which can be done only by the owner"""
+        self.cursor = self.db.cursor()
+        self.cursor.execute(f"DELETE FROM privilages WHERE user='{username}' AND board_id='{str(board_id)}'")
         self.cursor.close()
         self.db.commit()
 
@@ -246,3 +250,14 @@ class DatabaseHandler:
         self.cursor.execute(f"UPDATE cards SET category='' WHERE category='{title}' AND board_id={board_id}")
         self.cursor.close()
         self.db.commit()
+
+    def get_board_users(self, board_id:int):
+        """Return list of all users in board"""
+        result = []
+        self.cursor = self.db.cursor()
+        users = self.cursor.execute(f"SELECT user FROM privilages WHERE board_id='{str(board_id)}'").fetchall()
+        for user in users:
+            result.append(user[0])
+        result = json.dumps(result)
+        self.cursor.close()
+        return result

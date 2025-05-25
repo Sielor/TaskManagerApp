@@ -93,6 +93,11 @@ class Server:
                         data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + str(categories)
                         logger.info(data_to_send)
                         self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
+                    case '202':
+                        #Request to get all users of board
+                        logger.info("logging users...")
+                        users = databaseHandler.get_board_users(data[2])
+                        self.send_data(data="IZI\n203\n" + users, client=client, cipher_suite=cipher_suite)
                     case '210':
                         #Request to create new board
                         id = databaseHandler.create_board(username=username, title=data[2])
@@ -159,6 +164,20 @@ class Server:
                             except:
                                 logger.error(repr(e))
                             self.send_data("IZI\n241\n" + "delete" + "\n" + c.get('title'), client=client, cipher_suite=cipher_suite)
+                    case '250':
+                        #Request to add user to board
+                        d = json.loads(data[2])
+                        if databaseHandler.check_username_exists(username=d["user"]):
+                            databaseHandler.add_client_to_board(board_id=d["board_id"], username=d["user"])
+                            self.send_data("IZI\n251", client=client, cipher_suite=cipher_suite)
+                        else:
+                            self.send_data("IZI\n253", client=client, cipher_suite=cipher_suite)
+                    case '254':
+                        #Request to remove user from board
+                        d = json.loads(data[2])
+                        databaseHandler.remove_client_from_board(board_id=d["board_id"], username=d["user"])
+                        self.send_data("IZI\n255", client=client, cipher_suite=cipher_suite)
+
 
                         
                         
