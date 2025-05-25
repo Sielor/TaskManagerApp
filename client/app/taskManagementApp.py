@@ -1,4 +1,6 @@
 import re
+import threading
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import datetime
@@ -174,6 +176,8 @@ class TaskManagementApp:
         t.start()
         result = t.join()
         if result == 1:
+            t = threading.Thread(target=self.keep_updated)
+            t.start()
             self.show_boards_page()
         elif result == 2:
             messagebox.showerror("Error", "One of the fields is incorrect")
@@ -208,6 +212,23 @@ class TaskManagementApp:
                 return 2
         except Exception as e:
             return 4
+        
+    def keep_updated(self):
+        while True:
+            time.sleep(20)
+            data = self.server.send_data(f"IZI\n200\n")
+            if data[0] == "IZI" and data[1] == "201":
+                    if data[2] != 'None':
+                        self.boards = json.loads(data[2])
+                        logger.info("loaded boards")
+                        logger.info(self.boards[0])
+                        if "['[]']" not in data[3]:
+                            self.tasks = json.loads(data[3])
+                            logger.info("loaded tasks")
+                        if "['[]']" not in data[4]:
+                            self.categories = json.loads(data[4])
+                            logger.info("loaded catgories")
+            
 
     def handle_register(self):
         username = self.reg_username_entry.get()
