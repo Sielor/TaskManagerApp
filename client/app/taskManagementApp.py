@@ -5,12 +5,9 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import datetime
 import json
-import requests
 from tkcalendar import DateEntry
 import os
 from PIL import Image, ImageTk
-import io
-import base64
 from functools import partial
 from app.server import Client_server
 from tools.ThreadWithReturnValue import ThreadWithReturnValue
