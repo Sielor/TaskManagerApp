@@ -30,6 +30,7 @@ class TaskManagementApp:
         self.boards = []
         self.categories = []
         self.tasks = []
+        self.users = []
         
         # Theme settings
         self.bg_color = "#262626"
@@ -387,7 +388,17 @@ class TaskManagementApp:
 
     def open_board(self, board):
         self.current_board = board
+        t = ThreadWithReturnValue(target=self.open_board_network, args=(board,))
+        t.start()
+        t.join()
         self.show_tasks_page()
+
+    def open_board_network(self, board):
+        users = self.server.send_data("IZI\n202\n" + str(board["id"]))
+        if users:
+            self.users = json.loads(users[2])
+        else:
+            self.users = []
 
     # ===== Task Views =====
     def show_tasks_page(self):
@@ -426,6 +437,15 @@ class TaskManagementApp:
         new_category_btn = ttk.Button(actions_frame, text="+ New Category", 
                                     command=self.show_add_category_dialog)
         new_category_btn.pack(side=tk.LEFT, padx=5)
+
+
+        manage_user_btn = ttk.Button(actions_frame, text="Manage Users", 
+                                    command=self.show_users_dialog)
+        manage_user_btn.pack(side=tk.LEFT, padx=5) 
+
+        add_user_btn = ttk.Button(actions_frame, text="+ Add User", 
+                                    command=self.show_add_user_dialog)
+        add_user_btn.pack(side=tk.LEFT, padx=5)
 
         # Filter/sort options
         filter_frame = ttk.Frame(self.main_container)
@@ -539,6 +559,8 @@ class TaskManagementApp:
         self.root.after(500, lambda: ai_msg.config(text=response))
 
         entry_widget.delete(0, tk.END)
+        self.display_tasks()  # Refresh task view
+
 
     def get_ai_response(self, request:str):
         response = self.server.send_data("IZI\n240\n" + str(self.current_board['id']) + "\n" + str(request))
@@ -827,11 +849,16 @@ class TaskManagementApp:
         
         # Assigned to
         ttk.Label(content_frame, text="Assigned To:").grid(row=3, column=0, sticky="w", pady=(0, 10))
-        assigned_to_entry = ttk.Entry(content_frame, width=40)
-        assigned_to_entry.grid(row=3, column=1, sticky="ew", pady=(0, 10))
+        users_values = ["No User"] + [u for u in self.users]
+        users_var = tk.StringVar(value="No User")
+        assigned_to_combo = ttk.Combobox(content_frame, textvariable=users_var, values=users_values)
+        assigned_to_combo.grid(row=3, column=1, sticky="ew", pady=(0, 10))
         
-        if task and task.get("assigned_to"):
-            assigned_to_entry.insert(0, task["assigned_to"])
+        if task and task.get("assigned_to") != 'None' and task["assigned_to"]:
+            for user in self.users:
+                if user == task["assigned_to"] != 'None':
+                    users_var.set(user)
+                    break
         
         # Description
         ttk.Label(content_frame, text="Description:").grid(row=4, column=0, sticky="nw", pady=(0, 10))
@@ -855,7 +882,7 @@ class TaskManagementApp:
                                task["title"] if task else None,
                                due_date_entry.get_date() if not no_due_date_var.get() else None,
                                category_var.get(),
-                               assigned_to_entry.get(),
+                               users_var.get(),
                                description_text.get("1.0", "end-1c"),
                                update
                            ))
@@ -1031,6 +1058,100 @@ class TaskManagementApp:
         data_to_send = "IZI\n230\n" + json.dumps(category)
         self.server.send_data(data=data_to_send)
 
+    def show_users_dialog(self):
+        # Create dialog
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Manage Users")
+        dialog.geometry("400x400")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        
+        # Center dialog
+        dialog.geometry("+%d+%d" % (
+            self.root.winfo_rootx() + (self.root.winfo_width() // 2) - 200,
+            self.root.winfo_rooty() + (self.root.winfo_height() // 2) - 200))
+        
+        # Content frame
+        content_frame = ttk.Frame(dialog, padding=20)
+        content_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # Header
+        ttk.Label(content_frame, text="Board Users", font=("Roboto Condensed", 16, "bold")).pack(anchor="w", pady=(0, 20))
+        
+        # Categories list
+        categories_frame = ttk.Frame(content_frame)
+        categories_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # Scrollable list
+        canvas = tk.Canvas(categories_frame)
+        scrollbar = ttk.Scrollbar(categories_frame, orient="vertical", command=canvas.yview)
+        scrollable_frame = ttk.Frame(canvas)
+        
+        scrollable_frame.bind(
+            "<Configure>",
+            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+        )
+        
+        canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        
+        # Display categories
+        self.display_users_list(scrollable_frame, dialog)
+        
+        # New category
+        add_frame = ttk.Frame(content_frame)
+        add_frame.pack(fill=tk.X, pady=20)
+        
+        new_category_entry = ttk.Entry(add_frame)
+        new_category_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        
+        add_btn = ttk.Button(add_frame, text="Add Category", 
+                          command=lambda: self.add_category(new_category_entry.get(), dialog, scrollable_frame))
+        add_btn.pack(side=tk.RIGHT)
+        
+        # Close button
+        close_btn = ttk.Button(content_frame, text="Close", command=dialog.destroy)
+        close_btn.pack(anchor="e", pady=(10, 0))
+        
+        # Make dialog modal
+        dialog.grab_set()
+        dialog.focus_set()
+
+    def show_add_user_dialog(self):
+        user = simpledialog.askstring("Add User", "Enter user name:")
+        if user:
+            for u in self.users:
+                if u.lower() == user.lower():
+                    messagebox.showerror("Error", "User already in board.")
+                    return
+            
+            add_user = {
+                "user" : user,
+                "board_id": self.current_board["id"],
+            }
+            self.users.append(add_user)
+            t = ThreadWithReturnValue(target=self.add_user_network, args=(add_user,))
+            t.start()
+            result = t.join()
+            if result == 1:
+                messagebox.showerror("Error", "User doesn't exist")
+            elif result ==  3:
+                self.show_network_connection_error_page()
+            self.display_tasks()  # Refresh task view
+
+    def add_user_network(self, user):
+        data_to_send = "IZI\n250\n" + json.dumps(user)
+        result = self.server.send_data(data=data_to_send)
+        if result[0] == "IZI":
+            if result[1] == '251':
+                return 2
+            elif result[1] == '253':
+                return 1
+            else:
+                return 3
 
     def display_categories_list(self, parent, dialog):
         # Clear existing categories
@@ -1054,6 +1175,22 @@ class TaskManagementApp:
             
             delete_btn = ttk.Button(category_frame, text="Delete", width=6,
                                  command=lambda c=category: self.delete_category(c, dialog, parent))
+            delete_btn.pack(side=tk.LEFT)
+
+    def display_users_list(self, parent, dialog):
+        # Clear existing categories
+        for widget in parent.winfo_children():
+            widget.destroy()
+            
+        # Show categories
+        for user in self.users:
+            user_frame = ttk.Frame(parent)
+            user_frame.pack(fill=tk.X, pady=5)
+            
+            ttk.Label(user_frame, text=user).pack(side=tk.LEFT, fill=tk.X, expand=True)
+            
+            delete_btn = ttk.Button(user_frame, text="Remove", width=6,
+                                 command=lambda c=user: self.remove_user(c, dialog, parent))
             delete_btn.pack(side=tk.LEFT)
 
     def add_category(self, title, dialog, parent):
@@ -1094,6 +1231,26 @@ class TaskManagementApp:
 
     def edit_category_network(self, category, new_title):
         self.server.send_data(f"IZI\n232\n{new_title}\n" + json.dumps(category))
+
+    def remove_user(self, user, dialog, parent):
+
+        if user is self.current_user:
+            messagebox.showerror("Error", "Cannot Remove Yourself")
+            return
+        self.users.pop(int(user))
+
+        for t in self.tasks:
+            if t["assigned_to"] == user:
+                t["assigned_to"] = "unassigned"
+
+        # Remove category
+        t = ThreadWithReturnValue(target=self.remove_user_network(user,))
+        t.start()
+        t.join()
+        self.display_users_list(parent, dialog)
+
+    def remove_user_network(self, user):
+        self.server.send_data("IZI\n254\n" + user + "\n" + self.current_board["id"])
 
     def delete_category(self, category, dialog, parent):
         # Check if category is in use
