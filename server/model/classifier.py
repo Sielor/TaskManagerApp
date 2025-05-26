@@ -9,9 +9,8 @@ class Classifier:
 
     def __init__(self, train:bool = False):
         if (train):
-            self.model = model_training.start_training()
-        else:
-            self.model = model_training.load_model()
+            model_training.start_training()
+        self.model = model_training.load_model()
         logger.info(f"[{datetime.datetime.now()}] Classifier Initialized")
 
     
