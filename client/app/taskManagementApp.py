@@ -1,5 +1,4 @@
 import re
-import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
@@ -23,6 +22,7 @@ class TaskManagementApp:
         self.root.minsize(1000, 600)
         self.server = server
         self.current_location = ""
+        self.pattern = r'[^a-zA-Z0-9]'
         
         # Variables
         self.current_user = None
@@ -171,6 +171,9 @@ class TaskManagementApp:
         if not username or not password:
             messagebox.showerror("Error", "Please enter both username and password")
             return
+        if re.search(self.pattern, username) or re.search(self.pattern, password):
+            messagebox.showerror("Error", "The allowed characters are the alphabet and numerals")
+            return
         
         t = ThreadWithReturnValue(target=self.handle_login_network, args=(username, password,))
         logger.info("Attempting login")
@@ -217,10 +220,10 @@ class TaskManagementApp:
         
     def keep_updated(self):
         while True:
-            time.sleep(60)
+            time.sleep(30)
             data = self.server.send_data(f"IZI\n200\n")
             if data[0] == "IZI" and data[1] == "201":
-                    if data[2] != 'None' and data[2] != "[]":
+                    if data[2] != 'None' and data[2] != "[]" and data[2] != "":
                         self.boards = json.loads(data[2])
                         logger.info("loaded boards")
                         logger.info(self.boards[0])
@@ -240,9 +243,12 @@ class TaskManagementApp:
         username = self.reg_username_entry.get()
         password = self.reg_password_entry.get()
         confirm = self.reg_confirm_entry.get()
-        
+
         if not username or not password or not confirm:
             messagebox.showerror("Error", "Please fill in all fields")
+            return
+        elif re.search(self.pattern, username) or re.search(self.pattern, password):
+            messagebox.showerror("Error", "The allowed characters are the alphabet and numerals")
             return
             
         if password != confirm:
@@ -586,10 +592,10 @@ class TaskManagementApp:
             self.show_network_connection_error_page()
             return
         
+        self.display_tasks()  # Refresh task view
         self.root.after(500, lambda: ai_msg.config(text=response))
 
         entry_widget.delete(0, tk.END)
-        self.display_tasks()  # Refresh task view
 
 
     def get_ai_response(self, request:str):
@@ -603,14 +609,14 @@ class TaskManagementApp:
                         case 'create':
                             card = json.loads(response[3])
                             self.tasks.append(card)
-                            return "I created a card with the following information: title = " + str(card["title"]) + ", description = " + str(card["description"])
+                            return "I created the card you requested!"
                         case 'edit':
                             card = json.loads(response[3])
                             for t in self.tasks:
                                 if t["title"] == card["title"]:
                                     t["title"] = card["new_title"] if card["new_title"] else t["title"]
                                     t["description"] = card["description"] if card["description"] else t["description"]
-                                    t["due_at"] = card["due_at"] if card["due_at"] else t["due_at"]
+                                    t["due_at"] = card["due_at"] if card["due_at"] != "" else t["due_at"]
                                     return "I edited the card by the name " + card["title"] + " to your liking!"
                         case 'delete':
                             for t in self.tasks:
@@ -635,7 +641,7 @@ class TaskManagementApp:
                 break
         if board_exists == False:
             self.show_boards_page()
-            messagebox.showerror("The board you were viewing doesn't exists anymore!")
+            messagebox.showerror("Error", "The board you were viewing doesn't exists anymore!")
             
         # Get board tasks and apply filter
         board_tasks = [t for t in self.tasks if t["board_id"] == self.current_board["id"]]
@@ -1062,7 +1068,7 @@ class TaskManagementApp:
         add_frame.pack(fill=tk.X, pady=20)
         
         new_category_entry = ttk.Entry(add_frame)
-        new_category_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        new_category_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
         
         add_btn = ttk.Button(add_frame, text="Add Category", 
                           command=lambda: self.add_category(new_category_entry.get(), dialog, scrollable_frame))
@@ -1172,7 +1178,7 @@ class TaskManagementApp:
                 "user" : user,
                 "board_id": self.current_board["id"],
             }
-            self.users.append(add_user)
+            self.users.append(add_user["user"])
             t = ThreadWithReturnValue(target=self.add_user_network, args=(add_user,))
             t.start()
             result = t.join()
@@ -1277,7 +1283,7 @@ class TaskManagementApp:
         if user is self.current_user:
             messagebox.showerror("Error", "Cannot Remove Yourself")
             return
-        self.users.pop(int(user))
+        self.users.remove(user)
 
         for t in self.tasks:
             if t["assigned_to"] == user:
@@ -1290,7 +1296,7 @@ class TaskManagementApp:
         self.display_users_list(parent, dialog)
 
     def remove_user_network(self, user):
-        self.server.send_data("IZI\n254\n" + user + "\n" + self.current_board["id"])
+        self.server.send_data("IZI\n254\n" + user + "\n" + str(self.current_board["id"]))
 
     def delete_category(self, category, dialog, parent):
         # Check if category is in use
