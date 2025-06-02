@@ -10,17 +10,19 @@ import os
 from PIL import Image, ImageTk
 from app.server import Client_server
 from tools.ThreadWithReturnValue import ThreadWithReturnValue
+from tools.StoppableThread import StoppableThread
 import logging
 logger = logging.getLogger(__name__)
 
 class TaskManagementApp:
     def __init__(self, root:tk.Tk, server:Client_server):
         self.root = root
-        root.iconbitmap(os.getcwd() + "//client//app//resources//gear-16.ico")
+        root.iconbitmap(os.getcwd() + "//app//resources//gear-16.ico")
         self.root.title("Productivio")
         self.root.geometry("1920x1080")
         self.root.minsize(1000, 600)
         self.server = server
+        self.current_location = ""
         
         # Variables
         self.current_user = None
@@ -61,6 +63,7 @@ class TaskManagementApp:
             self.show_login_page()
 
     def show_network_connection_error_page(self):
+        self.current_location = "network"
         self.clear_main_container()
         connection_frame = ttk.Frame(self.main_container, padding=50)
         connection_frame.pack(expand=True)
@@ -76,6 +79,7 @@ class TaskManagementApp:
     # ===== Authentication Views =====
     def show_login_page(self):
         self.clear_main_container()
+        self.current_location = "login"
         
         # Login frame
         login_frame = ttk.Frame(self.main_container, padding=50)
@@ -85,7 +89,7 @@ class TaskManagementApp:
         title_label = ttk.Label(login_frame, text="Productivi", font=("Roboto Condensed", 24, "bold"), background=self.bg_color)
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 30))
 
-        logo = ImageTk.PhotoImage(Image.open(os.getcwd() + "//client//app/resources//gear-32.png"))
+        logo = ImageTk.PhotoImage(Image.open(os.getcwd() + "//app/resources//gear-32.png"))
         logo_lable = ttk.Label(login_frame, image=logo, background=self.bg_color)
         logo_lable.grid(row=0, column=1, padx=(115, 0), pady=(0, 32))
         logo_lable.image = logo
@@ -115,6 +119,7 @@ class TaskManagementApp:
         
     def show_register_page(self):
         self.clear_main_container()
+        self.current_location = "register"
         
         # Register frame
         register_frame = ttk.Frame(self.main_container, padding=50)
@@ -172,8 +177,9 @@ class TaskManagementApp:
         t.start()
         result = t.join()
         if result == 1:
-            t = threading.Thread(target=self.keep_updated)
-            t.start()
+            self.updater = StoppableThread(target=self.keep_updated)
+            self.updater.daemon = True
+            self.updater.start()
             self.show_boards_page()
         elif result == 2:
             messagebox.showerror("Error", "One of the fields is incorrect")
@@ -191,14 +197,14 @@ class TaskManagementApp:
                 self.current_user = username
                 data = self.server.send_data(f"IZI\n200")
                 if data[0] == "IZI" and data[1] == "201":
-                    if data[2] != 'None':
+                    if data[2] != 'None' and data[2] != "[]":
                         self.boards = json.loads(data[2])
                         logger.info("loaded boards")
                         logger.info(self.boards[0])
-                        if "['[]']" not in data[3]:
+                        if data[3] != "":
                             self.tasks = json.loads(data[3])
                             logger.info("loaded tasks")
-                        if "['[]']" not in data[4]:
+                        if data[4] != "":
                             self.categories = json.loads(data[4])
                             logger.info("loaded catgories")
                     return 1
@@ -211,19 +217,23 @@ class TaskManagementApp:
         
     def keep_updated(self):
         while True:
-            time.sleep(20)
+            time.sleep(60)
             data = self.server.send_data(f"IZI\n200\n")
             if data[0] == "IZI" and data[1] == "201":
-                    if data[2] != 'None':
+                    if data[2] != 'None' and data[2] != "[]":
                         self.boards = json.loads(data[2])
                         logger.info("loaded boards")
                         logger.info(self.boards[0])
-                        if "['[]']" not in data[3]:
+                        if "" != data[3]:
                             self.tasks = json.loads(data[3])
                             logger.info("loaded tasks")
-                        if "['[]']" not in data[4]:
+                        if "" != data[4]:
                             self.categories = json.loads(data[4])
                             logger.info("loaded catgories")
+            if self.current_location == "boards":
+                self.show_boards_page()
+            elif self.current_location == "tasks":
+                self.display_tasks()
             
 
     def handle_register(self):
@@ -273,6 +283,7 @@ class TaskManagementApp:
     # ===== Board Views =====
     def show_boards_page(self):
         self.clear_main_container()
+        self.current_location = "boards"
         
         # Create main layout
         self.create_app_header()
@@ -318,18 +329,19 @@ class TaskManagementApp:
             no_boards_label = ttk.Label(scrollable_frame, text="No boards yet. Create your first board!", font=("Roboto Condensed", 12))
             no_boards_label.grid(row=0, column=0, padx=10, pady=10)
         
-        for board in self.boards:
-            board_card = self.create_board_card(scrollable_frame, board)
-            board_card.grid(row=row, column=col, padx=10, pady=10, sticky="nsew")
-            
-            col += 1
-            if col >= max_cols:
-                col = 0
-                row += 1
+        else:
+            for board in self.boards:
+                board_card = self.create_board_card(scrollable_frame, board)
+                board_card.grid(row=row, column=col, padx=10, pady=10, sticky="nsew")
                 
-        # Configure grid weights
-        for i in range(max_cols):
-            scrollable_frame.columnconfigure(i, weight=1)
+                col += 1
+                if col >= max_cols:
+                    col = 0
+                    row += 1
+                    
+            # Configure grid weights
+            for i in range(max_cols):
+                scrollable_frame.columnconfigure(i, weight=1)
 
     def create_board_card(self, parent, board):
         # Card frame
@@ -420,6 +432,7 @@ class TaskManagementApp:
     # ===== Task Views =====
     def show_tasks_page(self):
         self.clear_main_container()
+        self.current_location = "tasks"
         
         # Create main layout
         self.create_app_header()
@@ -613,8 +626,18 @@ class TaskManagementApp:
         # Clear existing tasks
         for widget in self.tasks_frame.winfo_children():
             widget.destroy()
+
+        # Check if board exists
+        board_exists = False
+        for board in self.boards:
+            if self.current_board["id"] == board["id"]:
+                board_exists = True
+                break
+        if board_exists == False:
+            self.show_boards_page()
+            messagebox.showerror("The board you were viewing doesn't exists anymore!")
             
-        # Get board tasks and apply filters
+        # Get board tasks and apply filter
         board_tasks = [t for t in self.tasks if t["board_id"] == self.current_board["id"]]
         filtered_tasks = self.filter_tasks(board_tasks)
         
@@ -1323,6 +1346,7 @@ class TaskManagementApp:
             widget.destroy()
 
     def logout(self):
+        self.updater.stop()
         self.current_user = None
         self.current_board = None
         self.boards = []
