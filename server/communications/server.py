@@ -88,10 +88,10 @@ class Server:
                         if boards != 'None':
                             logger.info("logging cards....")
                             cards = databaseHandler.get_user_cards(username=username)
-                            categories = databaseHandler.get_board_categories(username=username)
                             logger.info("logging categories")
+                            categories = databaseHandler.get_board_categories(username=username)
                             logger.info("sending")
-                            data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + str(categories)
+                            data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + "\n" + str(categories)
                         else:
                             data_to_send = "IZI\n201\n" + str(boards)
                         logger.info(data_to_send)
@@ -180,16 +180,8 @@ class Server:
                         d = json.loads(data[2])
                         databaseHandler.remove_client_from_board(board_id=d["board_id"], username=d["user"])
                         self.send_data("IZI\n255", client=client, cipher_suite=cipher_suite)
-
-
-                        
-                        
                     case _:
                         logger.info("No matching request")
-
-
-                        
-            
             else:
                 client.send("Not Recognized")
 

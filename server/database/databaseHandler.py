@@ -70,8 +70,9 @@ class DatabaseHandler:
             for id in id_list:
                 cur = self.cursor.execute(f"SELECT * FROM boards WHERE id='{str(id)}'")
                 board = cur.fetchone()
-                result.append(board)
-            if to_json and result[0] is not None:
+                if board is not None:
+                    result.append(board)
+            if to_json and result is not None:
                 result = self.turn_data_to_json(rows=result, desc=cur.description)
             else:
                 result = 'None'
@@ -87,6 +88,8 @@ class DatabaseHandler:
         if to_json:
             rows = self.turn_data_to_json(rows=rows, desc=cur.description)
         self.cursor.close()
+        if rows == "[]":
+            return ""
         return rows
     
     def get_user_cards(self, username:str) -> str:
@@ -96,7 +99,8 @@ class DatabaseHandler:
         if id_list:
             for id in id_list:
                 cards = self.get_board_cards(board_id=id, to_json = True)
-                result += cards + "\n"
+                if cards != "":
+                    result += cards + "\n"
             return result
         return None
     
@@ -226,7 +230,8 @@ class DatabaseHandler:
                 cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id='{str(id)}'")
                 categories = cur.fetchall()
                 categories = self.turn_data_to_json(rows=categories, desc=cur.description)
-                result += categories + "\n"
+                if categories != "[]":
+                    result += categories + "\n"
             self.cursor.close()
             return result
         return None
