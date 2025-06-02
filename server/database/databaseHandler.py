@@ -10,7 +10,7 @@ sqlite3.threadsafety = 3
 
 class DatabaseHandler:
 
-    def __init__(self, init = False):
+    def __init__(self, init:bool = False):
         """Initializes new DatabaseHandler
         
         The class is used to manipulate the following tables with simple functions
@@ -161,17 +161,30 @@ class DatabaseHandler:
         self.delete_card(board_id=id)
 
     def create_card(self, title:str, text:str, board_id:int, due_date:Optional[datetime] = None, username:str = None, category:str = None):
-        """Creates new card"""
+        """Creates new card
+        returns if action was successful"""
         if not username:
             username = ""
         if due_date is None:
             due_date = ""
         if category is None:
             category = ""
+        if self.check_board_exists(board_id=board_id):
+            self.cursor = self.db.cursor()
+            self.cursor.execute(f"INSERT INTO cards VALUES ('{title}', '{text}', '{due_date}', '{datetime.now().isoformat()}', '{datetime.now().isoformat()}', '{username}', '{str(board_id)}', '{category}')")
+            self.cursor.close()
+            self.db.commit()
+            return True
+        return False
+
+    def check_board_exists(self, board_id:int) -> bool:
+        """Checks if a board exists"""
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"INSERT INTO cards VALUES ('{title}', '{text}', '{due_date}', '{datetime.now().isoformat()}', '{datetime.now().isoformat()}', '{username}', '{str(board_id)}', '{category}')")
+        result = self.cursor.execute(f"SELECT id FROM boards WHERE id='{board_id}'").fetchone()
         self.cursor.close()
-        self.db.commit()
+        if result is None or result == "[]":
+            return False
+        return True
     
     def create_board(self, title:str, username:str):
         """Creates new board"""
@@ -188,7 +201,7 @@ class DatabaseHandler:
     def add_client_to_board(self, board_id:int, username:str):
         """Adds client to board, which can be done only by the owner"""
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"INSERT INTO privilages VALUES ('{username}', editor, '{str(board_id)}')")
+        self.cursor.execute(f"INSERT INTO privilages VALUES ('{username}', 'editor', '{str(board_id)}')")
         self.cursor.close()
         self.db.commit()
 
@@ -261,11 +274,12 @@ class DatabaseHandler:
 
     def get_board_users(self, board_id:int):
         """Return list of all users in board"""
-        result = []
+        results = []
         self.cursor = self.db.cursor()
         users = self.cursor.execute(f"SELECT user FROM privilages WHERE board_id='{str(board_id)}'").fetchall()
-        for user in users:
-            result.append(user[0])
-        result = json.dumps(result)
+        for u in users:
+            results.append(u[0])
+        results = json.dumps(results)
+        logger.info(results)
         self.cursor.close()
-        return result
+        return results

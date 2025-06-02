@@ -40,7 +40,7 @@ class Server:
            
 
     def server_logic(self,client,cipher_suite): #here you can write the server logic and protocol
-        databaseHandler = DatabaseHandler(False)
+        databaseHandler = DatabaseHandler()
         classifier = Classifier()
         username = ""
         while True:
@@ -93,7 +93,7 @@ class Server:
                             logger.info("sending")
                             data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + "\n" + str(categories)
                         else:
-                            data_to_send = "IZI\n201\n" + str(boards)
+                            data_to_send = "IZI\n201\n" + str(boards) + "\n" + "\n"
                         logger.info(data_to_send)
                         self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
                     case '202':
@@ -177,8 +177,7 @@ class Server:
                             self.send_data("IZI\n253", client=client, cipher_suite=cipher_suite)
                     case '254':
                         #Request to remove user from board
-                        d = json.loads(data[2])
-                        databaseHandler.remove_client_from_board(board_id=d["board_id"], username=d["user"])
+                        databaseHandler.remove_client_from_board(board_id=str(data[3]), username=str(data[2]))
                         self.send_data("IZI\n255", client=client, cipher_suite=cipher_suite)
                     case _:
                         logger.info("No matching request")
