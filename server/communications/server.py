@@ -85,12 +85,15 @@ class Server:
                         # Request boards
                         logger.info("logging boards....")
                         boards = databaseHandler.get_user_boards(username=username, to_json=True)
-                        logger.info("logging cards....")
-                        cards = databaseHandler.get_user_cards(username=username)
-                        categories = databaseHandler.get_board_categories(username=username)
-                        logger.info("logging categories")
-                        logger.info("sending")
-                        data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + str(categories)
+                        if boards != 'None':
+                            logger.info("logging cards....")
+                            cards = databaseHandler.get_user_cards(username=username)
+                            categories = databaseHandler.get_board_categories(username=username)
+                            logger.info("logging categories")
+                            logger.info("sending")
+                            data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + str(categories)
+                        else:
+                            data_to_send = "IZI\n201\n" + str(boards)
                         logger.info(data_to_send)
                         self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
                     case '202':

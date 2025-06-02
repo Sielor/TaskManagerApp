@@ -6,6 +6,7 @@ import threading
 from typing import Optional
 import logging
 logger = logging.getLogger(__name__)
+sqlite3.threadsafety = 3
 
 class DatabaseHandler:
 
@@ -70,8 +71,10 @@ class DatabaseHandler:
                 cur = self.cursor.execute(f"SELECT * FROM boards WHERE id='{str(id)}'")
                 board = cur.fetchone()
                 result.append(board)
-            if to_json:
+            if to_json and result[0] is not None:
                 result = self.turn_data_to_json(rows=result, desc=cur.description)
+            else:
+                result = 'None'
             self.cursor.close()
             return result
         self.cursor.close()
@@ -195,11 +198,11 @@ class DatabaseHandler:
     def update_card(self, board_id:int, title:str, changeTitle:Optional[str] = None, changeText:Optional[str] = None, changeDueAt:Optional[datetime] = None, changeUser:Optional[str] = None, changeCategory:Optional[str] = None) -> None:
         """Update card"""
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"UPDATE cards SET description='{changeText}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET due_date='{changeDueAt}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET assigned_to='{changeUser}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET category='{changeCategory}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET title='{changeTitle}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeText: self.cursor.execute(f"UPDATE cards SET description='{changeText}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeDueAt: self.cursor.execute(f"UPDATE cards SET due_date='{changeDueAt}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeUser: self.cursor.execute(f"UPDATE cards SET assigned_to='{changeUser}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeCategory: self.cursor.execute(f"UPDATE cards SET category='{changeCategory}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeTitle: self.cursor.execute(f"UPDATE cards SET title='{changeTitle}' WHERE board_id='{str(board_id)}' AND title='{title}'")
         title = changeTitle
         self.cursor.execute(f"UPDATE cards SET updated_at='{datetime.now().isoformat()}' Where board_id='{str(board_id)}' AND title='{title}'")
         self.cursor.close()
