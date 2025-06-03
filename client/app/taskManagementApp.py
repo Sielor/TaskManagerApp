@@ -220,7 +220,7 @@ class TaskManagementApp:
         
     def keep_updated(self):
         while True:
-            time.sleep(30)
+            time.sleep(20)
             data = self.server.send_data(f"IZI\n200\n")
             if data[0] == "IZI" and data[1] == "201":
                     if data[2] != 'None' and data[2] != "[]" and data[2] != "":
