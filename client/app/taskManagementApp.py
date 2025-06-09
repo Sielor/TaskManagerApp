@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 class TaskManagementApp:
     def __init__(self, root:tk.Tk, server:Client_server):
         self.root = root
-        root.iconbitmap(os.getcwd() + "//app//resources//gear-16.ico")
+        self.path = str(os.getcwd()).replace("\dist", '')
+        root.iconbitmap(self.path + "//app//resources//gear-16.ico")
         self.root.title("Productivio")
         self.root.geometry("1920x1080")
         self.root.minsize(1000, 600)
@@ -89,7 +90,7 @@ class TaskManagementApp:
         title_label = ttk.Label(login_frame, text="Productivi", font=("Roboto Condensed", 24, "bold"), background=self.bg_color)
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 30))
 
-        logo = ImageTk.PhotoImage(Image.open(os.getcwd() + "//app/resources//gear-32.png"))
+        logo = ImageTk.PhotoImage(Image.open(self.path + "//app/resources//gear-32.png"))
         logo_lable = ttk.Label(login_frame, image=logo, background=self.bg_color)
         logo_lable.grid(row=0, column=1, padx=(115, 0), pady=(0, 32))
         logo_lable.image = logo
