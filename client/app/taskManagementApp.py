@@ -1207,7 +1207,16 @@ class TaskManagementApp:
         if not self.categories:
             ttk.Label(parent, text="No categories. Add your first category below.").pack(pady=10)
             return
+        
+        board_categories = []
+        for c in self.categories:
+            if c["board_id"] == self.current_board["id"]:
+                board_categories.append(c)
             
+        if board_categories == []:
+            ttk.Label(parent, text="No categories. Add your first category below.").pack(pady=10)
+            return
+        
         # Show categories
         for category in self.categories:
             category_frame = ttk.Frame(parent)

@@ -40,7 +40,7 @@ class Client_server:
             encoded_message = self.cipher_suite.encrypt(data.encode())
             self.client.send(encoded_message)
             logger.info("Data Sent!")
-            response = self.client.recv(1024).decode()
+            response = self.client.recv(8192).decode()
             logger.info("Received Response!")
             response = self.cipher_suite.decrypt(response).decode()
             response = response.split('\n')
