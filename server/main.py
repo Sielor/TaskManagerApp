@@ -5,7 +5,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 if __name__ == "__main__":
-    path = str(os.getcwd()).replace("//dist", '')
+    path = str(os.getcwd()).replace("\dist", '')
     os.system(f"pip3 install -r {path}//requirements.txt")
     logging.basicConfig(filename=path + f"//logs//serverlog {datetime.now().date()} {datetime.now().hour}.log", level=logging.INFO)
     logger.info(f"[{datetime.now()}] Initializing Server...")
