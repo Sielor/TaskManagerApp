@@ -10,6 +10,6 @@ if __name__ == "__main__":
     logging.basicConfig(filename=os.getcwd() + f"//logs//clientlog {datetime.now().date()} {datetime.now().hour}.log", level=logging.INFO)
     logger.info(f"{datetime.now()} Client Initializing")
     root = tk.Tk()
-    s = Client_server("10.30.56.193", 8734)
+    s = Client_server("0.0.0.0", 8734)
     app = TaskManagementApp(root, s)
     root.mainloop()
