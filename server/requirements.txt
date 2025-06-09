@@ -1,0 +1,4 @@
+#This is a list of all the requirements for this program
+
+cryptography==41.0.7
+scikit-learn==1.6.1
