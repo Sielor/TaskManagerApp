@@ -52,7 +52,7 @@ class DatabaseHandler:
         self.cursor = self.db.cursor()
         cur = self.cursor.execute(f"SELECT * FROM privilages WHERE user='{username}'")
         rows = cur.fetchall()
-        if rows:
+        if rows != None:
             id_list = [row[2] for row in rows]
             if to_json:
                 self.turn_data_to_json(rows=id_list, desc=cur.description)
@@ -95,14 +95,19 @@ class DatabaseHandler:
     def get_user_cards(self, username:str) -> str:
         """Returns all cards assigned to boards user is part of"""
         id_list = self.get_user_boards_id(username=username)
-        result = ""
-        if id_list:
-            for id in id_list:
-                cards = self.get_board_cards(board_id=id, to_json = True)
-                if cards != "":
-                    result += cards + "\n"
-            return result
-        return None
+        self.cursor = self.db.cursor()
+        if len(tuple(id_list)) == 1:
+            cur = self.cursor.execute(f"SELECT * FROM cards WHERE board_id == '{id_list[0]}'")
+        else:
+            cur = self.cursor.execute(f"SELECT * FROM cards WHERE board_id IN {str(tuple(id_list))}")
+        rows = cur.fetchall()
+        if rows == None:
+            return ""
+        rows = self.turn_data_to_json(rows=rows, desc=cur.description)
+        self.cursor.close()
+        if rows == "[]":
+            return ""
+        return rows
     
     def add_client(self, username:str, password:str) -> None:
         """Adds new client to the clients table"""
@@ -239,15 +244,19 @@ class DatabaseHandler:
         result = ""
         if id_list:
             self.cursor = self.db.cursor()
-            for id in id_list:
-                cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id='{str(id)}'")
-                categories = cur.fetchall()
-                categories = self.turn_data_to_json(rows=categories, desc=cur.description)
-                if categories != "[]":
-                    result += categories + "\n"
+            if len(tuple(id_list)) == 1:
+                cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id == '{id_list[0]}'")
+            else:
+                cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id IN {str(tuple(id_list))}")
+            categories = cur.fetchall()
+            if categories == None:
+                return ""
+            categories = self.turn_data_to_json(rows=categories, desc=cur.description)
+            if categories != "[]":
+                result += categories + "\n"
             self.cursor.close()
             return result
-        return None
+        return ""
 
     def create_category(self, title:str, board_id:int):
         """Creates new category"""

@@ -45,7 +45,7 @@ class Server:
         username = ""
         while True:
             logger.info("Waiting for data")
-            data = client.recv(1024).decode()
+            data = client.recv(8192).decode()
             logger.info("Received data")
             data = cipher_suite.decrypt(data).decode()
             logger.info("Data is:")
