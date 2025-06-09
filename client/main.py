@@ -8,8 +8,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 if __name__ == "__main__":
-    subprocess.run("pip install -r requirements.txt")
-    logging.basicConfig(filename=os.getcwd() + f"//logs//clientlog {datetime.now().date()} {datetime.now().hour}.log", level=logging.INFO)
+    path = str(os.getcwd()).replace("\dist", '')
+    os.system(f"pip3 install -r {path}//requirements.txt")
+    logging.basicConfig(filename=path + f"//logs//clientlog {datetime.now().date()} {datetime.now().hour}.log", level=logging.INFO)
     logger.info(f"{datetime.now()} Client Initializing")
     root = tk.Tk()
     s = Client_server("0.0.0.0", 8734)
