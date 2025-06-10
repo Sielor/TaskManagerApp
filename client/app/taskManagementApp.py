@@ -220,22 +220,30 @@ class TaskManagementApp:
         
     def keep_updated(self):
         while True:
-            time.sleep(30)
+            update_board = False
+            update_card = False
+            time.sleep(20)
             data = self.server.send_data(f"IZI\n200\n")
             if data[0] == "IZI" and data[1] == "201":
                     if data[2] != 'None' and data[2] != "[]" and data[2] != "":
-                        self.boards = json.loads(data[2])
+                        if self.boards != json.loads(data[2]):
+                            self.boards = json.loads(data[2])
+                            update_board = True
                         logger.info("loaded boards")
                         logger.info(self.boards[0])
                         if "" != data[3]:
-                            self.tasks = json.loads(data[3])
+                            if self.tasks != json.loads(data[3]):
+                                self.tasks = json.loads(data[3])
+                                update_card = True
                             logger.info("loaded tasks")
                         if "" != data[4]:
-                            self.categories = json.loads(data[4])
+                            if self.categories != json.loads(data[4]):
+                                self.categories = json.loads(data[4])
+                                update_card = True
                             logger.info("loaded catgories")
-            if self.current_location == "boards":
+            if self.current_location == "boards" and update_board:
                 self.show_boards_page()
-            elif self.current_location == "tasks":
+            elif self.current_location == "tasks" and update_card:
                 self.display_tasks()
             
 
