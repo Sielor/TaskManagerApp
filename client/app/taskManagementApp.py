@@ -1376,3 +1376,4 @@ class TaskManagementApp:
         self.tasks = []
         self.categories = []
         self.show_login_page()
+        
