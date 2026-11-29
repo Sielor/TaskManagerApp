@@ -40,12 +40,12 @@ class Server:
            
 
     def server_logic(self,client,cipher_suite): #here you can write the server logic and protocol
-        databaseHandler = DatabaseHandler(False)
+        databaseHandler = DatabaseHandler()
         classifier = Classifier()
         username = ""
         while True:
             logger.info("Waiting for data")
-            data = client.recv(1024).decode()
+            data = client.recv(8192).decode()
             logger.info("Received data")
             data = cipher_suite.decrypt(data).decode()
             logger.info("Data is:")
@@ -85,12 +85,15 @@ class Server:
                         # Request boards
                         logger.info("logging boards....")
                         boards = databaseHandler.get_user_boards(username=username, to_json=True)
-                        logger.info("logging cards....")
-                        cards = databaseHandler.get_user_cards(username=username)
-                        categories = databaseHandler.get_board_categories(username=username)
-                        logger.info("logging categories")
-                        logger.info("sending")
-                        data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + str(categories)
+                        if boards != 'None':
+                            logger.info("logging cards....")
+                            cards = databaseHandler.get_user_cards(username=username)
+                            logger.info("logging categories")
+                            categories = databaseHandler.get_board_categories(username=username)
+                            logger.info("sending")
+                            data_to_send = "IZI\n201\n" + str(boards) + "\n" + str(cards) + "\n" + str(categories)
+                        else:
+                            data_to_send = "IZI\n201\n" + str(boards) + "\n" + "\n"
                         logger.info(data_to_send)
                         self.send_data(data=data_to_send, client=client, cipher_suite=cipher_suite)
                     case '202':
@@ -174,19 +177,10 @@ class Server:
                             self.send_data("IZI\n253", client=client, cipher_suite=cipher_suite)
                     case '254':
                         #Request to remove user from board
-                        d = json.loads(data[2])
-                        databaseHandler.remove_client_from_board(board_id=d["board_id"], username=d["user"])
+                        databaseHandler.remove_client_from_board(board_id=str(data[3]), username=str(data[2]))
                         self.send_data("IZI\n255", client=client, cipher_suite=cipher_suite)
-
-
-                        
-                        
                     case _:
                         logger.info("No matching request")
-
-
-                        
-            
             else:
                 client.send("Not Recognized")
 
@@ -220,3 +214,4 @@ class Server:
         encrypted_key = self.encrypt_key_with_rsa(key, client_public_key)
         
         client.send(encrypted_key)
+        

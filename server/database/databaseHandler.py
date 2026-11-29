@@ -6,10 +6,11 @@ import threading
 from typing import Optional
 import logging
 logger = logging.getLogger(__name__)
+sqlite3.threadsafety = 3
 
 class DatabaseHandler:
 
-    def __init__(self, init = False):
+    def __init__(self, init:bool = False):
         """Initializes new DatabaseHandler
         
         The class is used to manipulate the following tables with simple functions
@@ -51,7 +52,7 @@ class DatabaseHandler:
         self.cursor = self.db.cursor()
         cur = self.cursor.execute(f"SELECT * FROM privilages WHERE user='{username}'")
         rows = cur.fetchall()
-        if rows:
+        if rows != None:
             id_list = [row[2] for row in rows]
             if to_json:
                 self.turn_data_to_json(rows=id_list, desc=cur.description)
@@ -69,9 +70,12 @@ class DatabaseHandler:
             for id in id_list:
                 cur = self.cursor.execute(f"SELECT * FROM boards WHERE id='{str(id)}'")
                 board = cur.fetchone()
-                result.append(board)
-            if to_json:
+                if board is not None:
+                    result.append(board)
+            if to_json and result is not None:
                 result = self.turn_data_to_json(rows=result, desc=cur.description)
+            else:
+                result = 'None'
             self.cursor.close()
             return result
         self.cursor.close()
@@ -84,18 +88,26 @@ class DatabaseHandler:
         if to_json:
             rows = self.turn_data_to_json(rows=rows, desc=cur.description)
         self.cursor.close()
+        if rows == "[]":
+            return ""
         return rows
     
     def get_user_cards(self, username:str) -> str:
         """Returns all cards assigned to boards user is part of"""
         id_list = self.get_user_boards_id(username=username)
-        result = ""
-        if id_list:
-            for id in id_list:
-                cards = self.get_board_cards(board_id=id, to_json = True)
-                result += cards + "\n"
-            return result
-        return None
+        self.cursor = self.db.cursor()
+        if len(tuple(id_list)) == 1:
+            cur = self.cursor.execute(f"SELECT * FROM cards WHERE board_id == '{id_list[0]}'")
+        else:
+            cur = self.cursor.execute(f"SELECT * FROM cards WHERE board_id IN {str(tuple(id_list))}")
+        rows = cur.fetchall()
+        if rows == None:
+            return ""
+        rows = self.turn_data_to_json(rows=rows, desc=cur.description)
+        self.cursor.close()
+        if rows == "[]":
+            return ""
+        return rows
     
     def add_client(self, username:str, password:str) -> None:
         """Adds new client to the clients table"""
@@ -154,17 +166,30 @@ class DatabaseHandler:
         self.delete_card(board_id=id)
 
     def create_card(self, title:str, text:str, board_id:int, due_date:Optional[datetime] = None, username:str = None, category:str = None):
-        """Creates new card"""
+        """Creates new card
+        returns if action was successful"""
         if not username:
             username = ""
         if due_date is None:
             due_date = ""
         if category is None:
             category = ""
+        if self.check_board_exists(board_id=board_id):
+            self.cursor = self.db.cursor()
+            self.cursor.execute(f"INSERT INTO cards VALUES ('{title}', '{text}', '{due_date}', '{datetime.now().isoformat()}', '{datetime.now().isoformat()}', '{username}', '{str(board_id)}', '{category}')")
+            self.cursor.close()
+            self.db.commit()
+            return True
+        return False
+
+    def check_board_exists(self, board_id:int) -> bool:
+        """Checks if a board exists"""
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"INSERT INTO cards VALUES ('{title}', '{text}', '{due_date}', '{datetime.now().isoformat()}', '{datetime.now().isoformat()}', '{username}', '{str(board_id)}', '{category}')")
+        result = self.cursor.execute(f"SELECT id FROM boards WHERE id='{board_id}'").fetchone()
         self.cursor.close()
-        self.db.commit()
+        if result is None or result == "[]":
+            return False
+        return True
     
     def create_board(self, title:str, username:str):
         """Creates new board"""
@@ -181,7 +206,7 @@ class DatabaseHandler:
     def add_client_to_board(self, board_id:int, username:str):
         """Adds client to board, which can be done only by the owner"""
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"INSERT INTO privilages VALUES ('{username}', editor, '{str(board_id)}')")
+        self.cursor.execute(f"INSERT INTO privilages VALUES ('{username}', 'editor', '{str(board_id)}')")
         self.cursor.close()
         self.db.commit()
 
@@ -195,11 +220,11 @@ class DatabaseHandler:
     def update_card(self, board_id:int, title:str, changeTitle:Optional[str] = None, changeText:Optional[str] = None, changeDueAt:Optional[datetime] = None, changeUser:Optional[str] = None, changeCategory:Optional[str] = None) -> None:
         """Update card"""
         self.cursor = self.db.cursor()
-        self.cursor.execute(f"UPDATE cards SET description='{changeText}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET due_date='{changeDueAt}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET assigned_to='{changeUser}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET category='{changeCategory}' WHERE board_id='{str(board_id)}' AND title='{title}'")
-        self.cursor.execute(f"UPDATE cards SET title='{changeTitle}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeText: self.cursor.execute(f"UPDATE cards SET description='{changeText}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeDueAt: self.cursor.execute(f"UPDATE cards SET due_date='{changeDueAt}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeUser: self.cursor.execute(f"UPDATE cards SET assigned_to='{changeUser}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeCategory: self.cursor.execute(f"UPDATE cards SET category='{changeCategory}' WHERE board_id='{str(board_id)}' AND title='{title}'")
+        if changeTitle: self.cursor.execute(f"UPDATE cards SET title='{changeTitle}' WHERE board_id='{str(board_id)}' AND title='{title}'")
         title = changeTitle
         self.cursor.execute(f"UPDATE cards SET updated_at='{datetime.now().isoformat()}' Where board_id='{str(board_id)}' AND title='{title}'")
         self.cursor.close()
@@ -219,14 +244,19 @@ class DatabaseHandler:
         result = ""
         if id_list:
             self.cursor = self.db.cursor()
-            for id in id_list:
-                cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id='{str(id)}'")
-                categories = cur.fetchall()
-                categories = self.turn_data_to_json(rows=categories, desc=cur.description)
+            if len(tuple(id_list)) == 1:
+                cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id == '{id_list[0]}'")
+            else:
+                cur = self.cursor.execute(f"SELECT * FROM categories WHERE board_id IN {str(tuple(id_list))}")
+            categories = cur.fetchall()
+            if categories == None:
+                return ""
+            categories = self.turn_data_to_json(rows=categories, desc=cur.description)
+            if categories != "[]":
                 result += categories + "\n"
             self.cursor.close()
             return result
-        return None
+        return ""
 
     def create_category(self, title:str, board_id:int):
         """Creates new category"""
@@ -253,11 +283,12 @@ class DatabaseHandler:
 
     def get_board_users(self, board_id:int):
         """Return list of all users in board"""
-        result = []
+        results = []
         self.cursor = self.db.cursor()
         users = self.cursor.execute(f"SELECT user FROM privilages WHERE board_id='{str(board_id)}'").fetchall()
-        for user in users:
-            result.append(user[0])
-        result = json.dumps(result)
+        for u in users:
+            results.append(u[0])
+        results = json.dumps(results)
+        logger.info(results)
         self.cursor.close()
-        return result
+        return results

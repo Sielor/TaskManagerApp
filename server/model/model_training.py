@@ -82,6 +82,10 @@ def generate_card_commands():
         "create a new card for {title} with text {text}",
         "log a new card {title} due {date}",
         "make {title} a card with details {text}"
+        "create a card named {title}"
+        "card named {title}"
+        "add a card with the name {title}"
+        "make a new card named {title}"
     ]
     
     # EDIT commands

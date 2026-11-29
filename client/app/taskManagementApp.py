@@ -1,5 +1,4 @@
 import re
-import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
@@ -10,17 +9,20 @@ import os
 from PIL import Image, ImageTk
 from app.server import Client_server
 from tools.ThreadWithReturnValue import ThreadWithReturnValue
+from tools.StoppableThread import StoppableThread
 import logging
 logger = logging.getLogger(__name__)
 
 class TaskManagementApp:
     def __init__(self, root:tk.Tk, server:Client_server):
         self.root = root
-        root.iconbitmap(os.getcwd() + "//client//app//resources//gear-16.ico")
+        root.iconbitmap(os.getcwd() + "//app//resources//gear-16.ico")
         self.root.title("Productivio")
         self.root.geometry("1920x1080")
         self.root.minsize(1000, 600)
         self.server = server
+        self.current_location = ""
+        self.pattern = r'[^a-zA-Z0-9]'
         
         # Variables
         self.current_user = None
@@ -61,6 +63,7 @@ class TaskManagementApp:
             self.show_login_page()
 
     def show_network_connection_error_page(self):
+        self.current_location = "network"
         self.clear_main_container()
         connection_frame = ttk.Frame(self.main_container, padding=50)
         connection_frame.pack(expand=True)
@@ -76,6 +79,7 @@ class TaskManagementApp:
     # ===== Authentication Views =====
     def show_login_page(self):
         self.clear_main_container()
+        self.current_location = "login"
         
         # Login frame
         login_frame = ttk.Frame(self.main_container, padding=50)
@@ -85,7 +89,7 @@ class TaskManagementApp:
         title_label = ttk.Label(login_frame, text="Productivi", font=("Roboto Condensed", 24, "bold"), background=self.bg_color)
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 30))
 
-        logo = ImageTk.PhotoImage(Image.open(os.getcwd() + "//client//app/resources//gear-32.png"))
+        logo = ImageTk.PhotoImage(Image.open(os.getcwd() + "//app/resources//gear-32.png"))
         logo_lable = ttk.Label(login_frame, image=logo, background=self.bg_color)
         logo_lable.grid(row=0, column=1, padx=(115, 0), pady=(0, 32))
         logo_lable.image = logo
@@ -115,6 +119,7 @@ class TaskManagementApp:
         
     def show_register_page(self):
         self.clear_main_container()
+        self.current_location = "register"
         
         # Register frame
         register_frame = ttk.Frame(self.main_container, padding=50)
@@ -166,14 +171,18 @@ class TaskManagementApp:
         if not username or not password:
             messagebox.showerror("Error", "Please enter both username and password")
             return
+        if re.search(self.pattern, username) or re.search(self.pattern, password):
+            messagebox.showerror("Error", "The allowed characters are the alphabet and numerals")
+            return
         
         t = ThreadWithReturnValue(target=self.handle_login_network, args=(username, password,))
         logger.info("Attempting login")
         t.start()
         result = t.join()
         if result == 1:
-            t = threading.Thread(target=self.keep_updated)
-            t.start()
+            self.updater = StoppableThread(target=self.keep_updated)
+            self.updater.daemon = True
+            self.updater.start()
             self.show_boards_page()
         elif result == 2:
             messagebox.showerror("Error", "One of the fields is incorrect")
@@ -191,14 +200,14 @@ class TaskManagementApp:
                 self.current_user = username
                 data = self.server.send_data(f"IZI\n200")
                 if data[0] == "IZI" and data[1] == "201":
-                    if data[2] != 'None':
+                    if data[2] != 'None' and data[2] != "[]":
                         self.boards = json.loads(data[2])
                         logger.info("loaded boards")
                         logger.info(self.boards[0])
-                        if "['[]']" not in data[3]:
+                        if data[3] != "":
                             self.tasks = json.loads(data[3])
                             logger.info("loaded tasks")
-                        if "['[]']" not in data[4]:
+                        if data[4] != "":
                             self.categories = json.loads(data[4])
                             logger.info("loaded catgories")
                     return 1
@@ -211,28 +220,43 @@ class TaskManagementApp:
         
     def keep_updated(self):
         while True:
+            update_board = False
+            update_card = False
             time.sleep(20)
             data = self.server.send_data(f"IZI\n200\n")
             if data[0] == "IZI" and data[1] == "201":
-                    if data[2] != 'None':
-                        self.boards = json.loads(data[2])
+                    if data[2] != 'None' and data[2] != "[]" and data[2] != "":
+                        if self.boards != json.loads(data[2]):
+                            self.boards = json.loads(data[2])
+                            update_board = True
                         logger.info("loaded boards")
                         logger.info(self.boards[0])
-                        if "['[]']" not in data[3]:
-                            self.tasks = json.loads(data[3])
+                        if "" != data[3]:
+                            if self.tasks != json.loads(data[3]):
+                                self.tasks = json.loads(data[3])
+                                update_card = True
                             logger.info("loaded tasks")
-                        if "['[]']" not in data[4]:
-                            self.categories = json.loads(data[4])
+                        if "" != data[4]:
+                            if self.categories != json.loads(data[4]):
+                                self.categories = json.loads(data[4])
+                                update_card = True
                             logger.info("loaded catgories")
+            if self.current_location == "boards" and update_board:
+                self.show_boards_page()
+            elif self.current_location == "tasks" and update_card:
+                self.display_tasks()
             
 
     def handle_register(self):
         username = self.reg_username_entry.get()
         password = self.reg_password_entry.get()
         confirm = self.reg_confirm_entry.get()
-        
+
         if not username or not password or not confirm:
             messagebox.showerror("Error", "Please fill in all fields")
+            return
+        elif re.search(self.pattern, username) or re.search(self.pattern, password):
+            messagebox.showerror("Error", "The allowed characters are the alphabet and numerals")
             return
             
         if password != confirm:
@@ -273,6 +297,7 @@ class TaskManagementApp:
     # ===== Board Views =====
     def show_boards_page(self):
         self.clear_main_container()
+        self.current_location = "boards"
         
         # Create main layout
         self.create_app_header()
@@ -318,18 +343,19 @@ class TaskManagementApp:
             no_boards_label = ttk.Label(scrollable_frame, text="No boards yet. Create your first board!", font=("Roboto Condensed", 12))
             no_boards_label.grid(row=0, column=0, padx=10, pady=10)
         
-        for board in self.boards:
-            board_card = self.create_board_card(scrollable_frame, board)
-            board_card.grid(row=row, column=col, padx=10, pady=10, sticky="nsew")
-            
-            col += 1
-            if col >= max_cols:
-                col = 0
-                row += 1
+        else:
+            for board in self.boards:
+                board_card = self.create_board_card(scrollable_frame, board)
+                board_card.grid(row=row, column=col, padx=10, pady=10, sticky="nsew")
                 
-        # Configure grid weights
-        for i in range(max_cols):
-            scrollable_frame.columnconfigure(i, weight=1)
+                col += 1
+                if col >= max_cols:
+                    col = 0
+                    row += 1
+                    
+            # Configure grid weights
+            for i in range(max_cols):
+                scrollable_frame.columnconfigure(i, weight=1)
 
     def create_board_card(self, parent, board):
         # Card frame
@@ -420,6 +446,7 @@ class TaskManagementApp:
     # ===== Task Views =====
     def show_tasks_page(self):
         self.clear_main_container()
+        self.current_location = "tasks"
         
         # Create main layout
         self.create_app_header()
@@ -573,10 +600,10 @@ class TaskManagementApp:
             self.show_network_connection_error_page()
             return
         
+        self.display_tasks()  # Refresh task view
         self.root.after(500, lambda: ai_msg.config(text=response))
 
         entry_widget.delete(0, tk.END)
-        self.display_tasks()  # Refresh task view
 
 
     def get_ai_response(self, request:str):
@@ -590,14 +617,14 @@ class TaskManagementApp:
                         case 'create':
                             card = json.loads(response[3])
                             self.tasks.append(card)
-                            return "I created a card with the following information: title = " + str(card["title"]) + ", description = " + str(card["description"])
+                            return "I created the card you requested!"
                         case 'edit':
                             card = json.loads(response[3])
                             for t in self.tasks:
                                 if t["title"] == card["title"]:
                                     t["title"] = card["new_title"] if card["new_title"] else t["title"]
                                     t["description"] = card["description"] if card["description"] else t["description"]
-                                    t["due_at"] = card["due_at"] if card["due_at"] else t["due_at"]
+                                    t["due_at"] = card["due_at"] if card["due_at"] != "" else t["due_at"]
                                     return "I edited the card by the name " + card["title"] + " to your liking!"
                         case 'delete':
                             for t in self.tasks:
@@ -613,8 +640,18 @@ class TaskManagementApp:
         # Clear existing tasks
         for widget in self.tasks_frame.winfo_children():
             widget.destroy()
+
+        # Check if board exists
+        board_exists = False
+        for board in self.boards:
+            if self.current_board["id"] == board["id"]:
+                board_exists = True
+                break
+        if board_exists == False:
+            self.show_boards_page()
+            messagebox.showerror("Error", "The board you were viewing doesn't exists anymore!")
             
-        # Get board tasks and apply filters
+        # Get board tasks and apply filter
         board_tasks = [t for t in self.tasks if t["board_id"] == self.current_board["id"]]
         filtered_tasks = self.filter_tasks(board_tasks)
         
@@ -1039,7 +1076,7 @@ class TaskManagementApp:
         add_frame.pack(fill=tk.X, pady=20)
         
         new_category_entry = ttk.Entry(add_frame)
-        new_category_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        new_category_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
         
         add_btn = ttk.Button(add_frame, text="Add Category", 
                           command=lambda: self.add_category(new_category_entry.get(), dialog, scrollable_frame))
@@ -1149,7 +1186,7 @@ class TaskManagementApp:
                 "user" : user,
                 "board_id": self.current_board["id"],
             }
-            self.users.append(add_user)
+            self.users.append(add_user["user"])
             t = ThreadWithReturnValue(target=self.add_user_network, args=(add_user,))
             t.start()
             result = t.join()
@@ -1178,7 +1215,16 @@ class TaskManagementApp:
         if not self.categories:
             ttk.Label(parent, text="No categories. Add your first category below.").pack(pady=10)
             return
+        
+        board_categories = []
+        for c in self.categories:
+            if c["board_id"] == self.current_board["id"]:
+                board_categories.append(c)
             
+        if board_categories == []:
+            ttk.Label(parent, text="No categories. Add your first category below.").pack(pady=10)
+            return
+        
         # Show categories
         for category in self.categories:
             category_frame = ttk.Frame(parent)
@@ -1254,7 +1300,7 @@ class TaskManagementApp:
         if user is self.current_user:
             messagebox.showerror("Error", "Cannot Remove Yourself")
             return
-        self.users.pop(int(user))
+        self.users.remove(user)
 
         for t in self.tasks:
             if t["assigned_to"] == user:
@@ -1267,7 +1313,7 @@ class TaskManagementApp:
         self.display_users_list(parent, dialog)
 
     def remove_user_network(self, user):
-        self.server.send_data("IZI\n254\n" + user + "\n" + self.current_board["id"])
+        self.server.send_data("IZI\n254\n" + user + "\n" + str(self.current_board["id"]))
 
     def delete_category(self, category, dialog, parent):
         # Check if category is in use
@@ -1323,9 +1369,11 @@ class TaskManagementApp:
             widget.destroy()
 
     def logout(self):
+        self.updater.stop()
         self.current_user = None
         self.current_board = None
         self.boards = []
         self.tasks = []
         self.categories = []
         self.show_login_page()
+        

@@ -9,8 +9,9 @@ class Classifier:
 
     def __init__(self, train:bool = False):
         if (train):
-            model_training.start_training()
-        self.model = model_training.load_model()
+            self.model = model_training.start_training()
+        else:
+            self.model = model_training.load_model()
         logger.info(f"[{datetime.datetime.now()}] Classifier Initialized")
 
     
@@ -200,3 +201,4 @@ class Classifier:
             'due_date': details['date'],
             'new_title': details['new_title']
         }
+    
