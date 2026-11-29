@@ -1,5 +1,5 @@
-/server/*.log
+/server/logs/*.log
 /server/database/database.db
-/client/*.log
+/client/logs/*.log
 **/__pycache__
 
