@@ -201,3 +201,4 @@ class Classifier:
             'due_date': details['date'],
             'new_title': details['new_title']
         }
+    
