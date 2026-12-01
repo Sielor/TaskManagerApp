@@ -21,7 +21,11 @@ class DatabaseHandler:
             boards: (id, title, owner)
             privilages: (user, privilage, board_id)
         """
-        self.db = sqlite3.connect(os.getcwd() + "//server//database//database.db")
+        self.db = sqlite3.connect(
+            os.getcwd() + "//server//database//database.db",
+            check_same_thread=False,
+            )
+        
 
         if init is True:
             self.cursor = self.db.cursor()
@@ -81,16 +85,24 @@ class DatabaseHandler:
         self.cursor.close()
         return None
 
-    def get_board_cards(self, board_id:int, to_json:bool = False) -> Optional[list]:
+    def get_board_cards(self, board_id: int, to_json: bool = False) -> Optional[list]:
         self.cursor = self.db.cursor()
-        cur = self.cursor.execute(f"SELECT * FROM cards WHERE board_id='{str(board_id)}'")
+        cur = self.cursor.execute(
+            "SELECT * FROM cards WHERE board_id=?", (board_id,)
+        )
         rows = cur.fetchall()
-        if to_json:
-            rows = self.turn_data_to_json(rows=rows, desc=cur.description)
+        cols = [desc[0] for desc in cur.description]
         self.cursor.close()
-        if rows == "[]":
-            return ""
-        return rows
+
+        if not rows:
+            return []
+
+        # Convert tuples → dicts
+        result = [dict(zip(cols, row)) for row in rows]
+
+        if to_json:
+            return json.dumps(result)
+        return result
     
     def get_user_cards(self, username:str) -> str:
         """Returns all cards assigned to boards user is part of"""
